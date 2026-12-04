@@ -7,6 +7,7 @@ import { updateTrack, placeScenery, setGroundShade } from '../world/track.js';
 import { placeWorld, setSceneryShade, inTunnel } from '../world/scenery.js';
 import { buildCar, glowK } from '../cars/build-car.js';
 import { updateParts, updateFlames } from './effects.js';
+import { updateSkids } from './skids.js';
 import { updateHeadlights } from './headlights.js';
 import { placeOn, slopeAt } from '../world/road.js';
 import { S, W, car, free, look } from '../state.js';
@@ -76,7 +77,7 @@ export function render3D(dt){
   updateFlames(playerMesh.userData.flames);
 
   for (const t of traffic){ const m = trafficMeshes.get(t); placeOn(m, t.s, t.d, t.psi||0); spinWheels(m, t.v, 0, dt); }
-  updateTrack(); placeScenery(); placeWorld(); updateParts(dt);
+  updateTrack(); placeScenery(); placeWorld(); updateSkids(dt, playerMesh.userData.wheels); updateParts(dt);
 
   const sl = slopeAt(S.s);
   const sh = S.shake*.12;

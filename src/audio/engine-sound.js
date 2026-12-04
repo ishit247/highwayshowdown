@@ -59,8 +59,7 @@ export const AU = {
     const run = S.started && !S.over ? 1 : (S.over ? .35 : .6);
     this.eg.gain.setTargetAtTime((.08+.12*thr+S.rpm/60000)*run*this.vol,t,tc);
     this.lfo.frequency.setTargetAtTime(this.lf+dm*12,t,.1);
-    const sl = Math.min(1, S.slip*1.4 + (S.hand && S.v>8 ? .5:0));
-    this.screech.g.gain.setTargetAtTime(sl*.08*Math.min(1,S.v/10),t,.05);
+    this.screech.g.gain.setTargetAtTime(S.skid*.08*Math.min(1,S.v/10),t,.05);
     this.screech.fl.frequency.setTargetAtTime(1100+S.v*8,t,.1);
     this.wind.g.gain.setTargetAtTime(Math.pow(S.v/90,1.6)*.22,t,.1);
     this.road.g.gain.setTargetAtTime(Math.min(1,S.v/40)*.14*(1+.7*S.rain),t,.1);      // tyres hiss on a wet road

@@ -10,6 +10,9 @@ import { feedback } from './feedback.js';
 const REV_MAX = 6, REV_ENGAGE_V = .3;       // reverse top speed (m/s); below this speed the pedals may switch direction
 const WET_GRIP_LOSS = .3;                   // share of braking and cornering grip lost in full rain (S.rain = 1)
 
+const BRAKE_SKID = .5, BRAKE_SKID_V = 12;   // hard braking above this speed (m/s) drags the tyres a little
+const SPIN_SKID = .85, SPIN_ACCEL = 6;      // cars this strong (m/s²) spin their rear wheels when pulling away in first gear
+
 // live: the run was going at the start of the frame; dmgf: damage share at the start of the frame
 export function drive(dt, live, dmgf){
   S.t += dt;
@@ -56,6 +59,11 @@ export function drive(dt, live, dmgf){
   S.psi = Math.max(-1.1,Math.min(1.1,S.psi));
   v -= v*Math.abs(Math.sin(S.psi))*1.6*dt;           // tyre scrub when sideways
   if (Math.abs(Math.sin(S.psi))>.18) S.slip = Math.max(S.slip, Math.abs(Math.sin(S.psi))*2);
+
+  // how hard the tyres slide, 0..1: the screech, the skid marks and the tyre smoke all follow it
+  S.skid = Math.min(1, S.slip*1.4 + (S.hand && v>8 ? .5 : 0));
+  if (S.brake && !S.rev && v>BRAKE_SKID_V) S.skid = Math.max(S.skid, BRAKE_SKID);
+  if (S.throttle && !S.rev && !S.neutral && S.gear===0 && car.accel>=SPIN_ACCEL && v<car.accel) S.skid = Math.max(S.skid, SPIN_SKID);
 
   S.d += -dir*v*Math.sin(S.psi)*dt;
   S.s += dir*v*Math.cos(S.psi)*dt;

@@ -10,7 +10,7 @@ export function radTex(inner, outer){
 }
 const smokeTex = radTex('rgba(255,255,255,.9)','rgba(255,255,255,0)'), sparkTex = radTex('rgba(255,220,120,1)','rgba(255,120,0,0)');
 const parts = [];
-for (let i=0;i<80;i++){
+for (let i=0;i<120;i++){
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex, transparent:true, depthWrite:false}));
   sp.visible=false; scene.add(sp); parts.push({sp, life:0, max:1, vx:0,vy:0,vz:0, kind:0, size:1});
 }

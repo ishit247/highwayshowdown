@@ -93,6 +93,7 @@ src/
   render/headlights.js   beams
   render/rain.js         falling rain streaks in a box around the camera
   render/effects.js      particles, flames
+  render/skids.js        skid marks (one ring-buffer mesh) and tyre smoke, both driven by S.skid
   ui/hud.js  ui/dashboard.js  ui/menu.js
   audio/engine-sound.js  the audio context and the continuous sounds;  audio/effects.js  one-shot sounds
   input/keys.js          keydown/keyup/mouse -> keys and toggles in S
@@ -169,6 +170,7 @@ Match the check to the risk (see CLAUDE.md "How much verification").
 **Invariants worth keeping as repeatable checks:**
 - The player never overlaps an NPC car and never ends up past the rail.
 - NPC cars never overlap each other over a long run.
+- Handbrake slides, hard braking and wheelspin leave skid marks; normal driving leaves none, and a restart clears them.
 - Flames and pops occur only on gear changes: two bursts on upshift, four on downshift, none while holding the gas.
 - In neutral, throttle gives no acceleration and engine rpm still rises.
 - `V` cycles cockpit, chase and free camera; `T`, `X`, `Z`, `C`, `L`, `B` toggle what the menu says they do.

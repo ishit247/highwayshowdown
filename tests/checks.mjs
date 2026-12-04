@@ -6,12 +6,14 @@ import { ROOT } from './harness.mjs';
 
 const MUSCLE_GT = '3', COMPACT_HATCH = '1', SPORTS_COUPE = '4';
 
-// back to the menu if a run is going, pick a car by its number key, start a run with a known random seed
+// back to the menu if a run is going, pick a car by its number key, start a run with a known random seed and the
+// automatic gearbox (the game remembers the mode, so an earlier check may have left it on manual)
 async function start(p, carKey, seed = 42) {
   if (await p.eval('document.getElementById("menu").style.display === "none"')) await p.press('m');
   await p.press(carKey);
   await p.eval(`__seed(${seed})`);
   await p.press('Enter');
+  if (!await S(p, 'S.auto')) await p.press('t');
 }
 const S = (p, expr) => p.eval(`(S => (${expr}))(__g.S)`);
 
@@ -142,6 +144,26 @@ async function wetBraking(p) {
            detail: `after .75 s: dry ${dry.v.toFixed(1)} m/s in ${dry.d.toFixed(1)} m, wet ${wet.v.toFixed(1)} m/s in ${wet.d.toFixed(1)} m` };
 }
 
+// Quads on the road after each kind of driving. Each case starts a new run, so it also needs the restart to clear the marks.
+async function skidMarks(p) {
+  const marks = () => p.eval('__g.scene.getObjectByName("skidMarks").geometry.drawRange.count / 6');
+  const drive = async (car, v, keys) => {
+    await start(p, car);
+    const before = await marks();
+    await p.eval(`(S => { S.v = ${v}; })(__g.S)`);
+    for (const k of keys) await p.down(k);
+    await p.run(48);
+    for (const k of keys) await p.up(k);
+    return [before, await marks()];
+  };
+  const got = { cruise: await drive(COMPACT_HATCH, 20, ['w']), hatchLaunch: await drive(COMPACT_HATCH, 0, ['w']), muscleLaunch: await drive(MUSCLE_GT, 0, ['w']),
+                brake: await drive(COMPACT_HATCH, 30, ['s']), handbrake: await drive(COMPACT_HATCH, 25, [' ', 'a']) };
+  const none = k => got[k][1] === 0, some = k => got[k][1] > 4;
+  return { name: 'skid marks: from handbrake, hard braking and Muscle GT wheelspin, not from normal driving; a restart clears them',
+           ok: none('cruise') && none('hatchLaunch') && some('muscleLaunch') && some('brake') && some('handbrake') && Object.values(got).every(([b]) => b === 0),
+           detail: Object.entries(got).map(([k, [b, a]]) => `${k} ${b}>${a}`).join(', ') };
+}
+
 // A long drive that rams traffic (an autopilot steers at the nearest car ahead), then weaves into both rails.
 // Health is topped up every frame so the run never ends.
 async function contacts(p) {
@@ -220,7 +242,7 @@ async function settingsScreen(p) {
 
 export async function runChecks(p) {
   const results = [];
-  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, noFlamesOnPlainCars, contacts, settingsScreen]) results.push(...[await check(p)].flat());
+  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, noFlamesOnPlainCars, contacts, settingsScreen]) results.push(...[await check(p)].flat());
   results.push({ name: 'no errors in the console', ok: p.errors.length === 0, detail: p.errors.length ? p.errors.slice(0, 3).join(' | ') : 'clean' });
   return results;
 }
