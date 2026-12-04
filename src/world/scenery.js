@@ -22,8 +22,9 @@ function roadPoint(s, d, out){ const p = trackAt(s); out.set(p.x - Math.cos(p.H)
 /* ---- bridges and tunnels: fixed places along the road ---- */
 const BRIDGE_SP = 1000, BRIDGE_OFF = 300, BRIDGE_POOL = 3, BRIDGE_DECK_M = 6.8, BRIDGE_LEN_M = 9;
 const TUNNEL_SP = 2400, TUNNEL_OFF = 900, TUNNEL_LEN = 600, SEG_LEN_M = 8, TUNNEL_SEGS = TUNNEL_LEN / SEG_LEN_M, TUNNEL_R = 9.5;
+const tunnelStart = t => TUNNEL_OFF + t*TUNNEL_SP;
 const bridgeS = b => BRIDGE_OFF + b*BRIDGE_SP;
-export function inTunnel(s, margin = 0){ return s >= TUNNEL_OFF - margin && (s - TUNNEL_OFF) % TUNNEL_SP < TUNNEL_LEN + margin; }
+export function inTunnel(s, margin = 0){ return s >= TUNNEL_OFF - margin && (s - TUNNEL_OFF + margin) % TUNNEL_SP < TUNNEL_LEN + 2*margin; }
 const bridgeAt = b => b >= 0 && !inTunnel(bridgeS(b), BRIDGE_LEN_M);
 // True where a tree, lamp, bush or rock would poke through a bridge or a tunnel roof.
 export function nearStructure(s){
@@ -60,12 +61,13 @@ function placeBridges(){
 
 // A tunnel is a long row of arch segments: concrete inside, a ring of light on every segment, a mountain over the top,
 // and a concrete portal (headwall with the arch cut out, cap and wing walls) at each end.
-const arch = (r, len) => new THREE.CylinderGeometry(r, r, len, 14, 1, true, Math.PI/2, Math.PI).rotateX(Math.PI/2);   // upper half-pipe along the road
+const ARCH_SIDES = 14;                                       // tube and portal opening share it, so their edges line up
+const arch = (r, len) => new THREE.CylinderGeometry(r, r, len, ARCH_SIDES, 1, true, Math.PI/2, Math.PI).rotateX(Math.PI/2);   // upper half-pipe along the road
 const PORTAL_HALF_W_M = TUNNEL_R + 6, PORTAL_H_M = TUNNEL_R + 3, PORTAL_THICK_M = 1.6, WING_LEN_M = 14;
 const portalGeo = (() => {                                   // the wall starts 1 m below the road so the arch's foot is not on its edge
   const wall = new THREE.Shape().moveTo(-PORTAL_HALF_W_M, -1).lineTo(PORTAL_HALF_W_M, -1).lineTo(PORTAL_HALF_W_M, PORTAL_H_M).lineTo(-PORTAL_HALF_W_M, PORTAL_H_M).closePath();
   wall.holes.push(new THREE.Path().moveTo(TUNNEL_R, 0).absarc(0, 0, TUNNEL_R, 0, Math.PI, false).closePath());
-  return new THREE.ExtrudeGeometry(wall, {depth: PORTAL_THICK_M, bevelEnabled: false}).translate(0, 0, -PORTAL_THICK_M/2);
+  return new THREE.ExtrudeGeometry(wall, {depth: PORTAL_THICK_M, bevelEnabled: false, curveSegments: ARCH_SIDES}).translate(0, 0, -PORTAL_THICK_M/2);
 })();
 const wallTex = THREE.canvasTexture(canvasOf(128, 128, (x, w, h) => {
   x.fillStyle = '#b9b9b4'; x.fillRect(0, 0, w, h);
@@ -74,12 +76,12 @@ const wallTex = THREE.canvasTexture(canvasOf(128, 128, (x, w, h) => {
 }));
 const tunnelInside = instanced(arch(TUNNEL_R, SEG_LEN_M + .4), new THREE.MeshBasicMaterial({map: wallTex, side: THREE.BackSide}), TUNNEL_SEGS);
 const tunnelLights = instanced(arch(TUNNEL_R - .15, .35), new THREE.MeshBasicMaterial({color: 0xffe6a8, side: THREE.BackSide}), TUNNEL_SEGS);
-// The mountain is one ridge mesh made of cross-section rings along the road, so it follows the road's bends. Its height
-// rises from just above the portals to the full ridge; its footprint widens with the height (constant side slope),
-// so it hugs the portal wall instead of burying the road beyond it. Rewritten only when the tunnel is recycled.
-const RIDGE_H_M = 120, RIDGE_SIDE = .8, RIDGE_END_RISE = .8, RIDGE_BASE_M = -4, RIDGE_LEVELS = 4;
-const RING_PTS = 2*RIDGE_LEVELS + 1, RINGS = TUNNEL_SEGS + 1;
-const ridgeGeo = (() => {
+// The mountain over a tunnel is a mesh of cross-section rings along the road, so it follows the road's bends. From just
+// above each portal it climbs to one peak near the middle and widens as it climbs, so the portals stand in its foot and
+// the road outside stays clear. Two are kept, the nearest and the next, so one is in view from far off on either side.
+const PEAK_H_M = 270, FOOT_HALF_W_M = 20, MOUNTAIN_HALF_W_M = 290, MOUNTAIN_BASE_M = -4, MOUNTAIN_RING_M = 12, SIDE_LEVELS = 14;
+const RING_PTS = 2*SIDE_LEVELS + 1, RINGS = TUNNEL_LEN/MOUNTAIN_RING_M + 1;
+function mountainMesh(){
   const g = new THREE.BufferGeometry(), index = new Uint16Array((RINGS - 1)*(RING_PTS - 1)*6);
   let n = 0;
   for (let r = 0; r < RINGS - 1; r++) for (let i = 0; i < RING_PTS - 1; i++){
@@ -88,51 +90,59 @@ const ridgeGeo = (() => {
   g.setIndex(new THREE.BufferAttribute(index, 1));
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RINGS*RING_PTS*3), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RINGS*RING_PTS*3), 3));
-  return g;
-})();
-const ridgeBands = [[.3, srgb(0x4f6340)], [.8, srgb(0x6d6a66)], [9, srgb(0xf2f4f7)]];   // grass, rock, snow by height
-const tunnelHill = new THREE.Mesh(ridgeGeo, new THREE.MeshLambertMaterial({vertexColors: true, flatShading: true, side: THREE.DoubleSide}));
-tunnelHill.frustumCulled = false; tunnelHill.visible = false; scene.add(tunnelHill);
-function shapeRidge(start, t){
-  const pos = ridgeGeo.attributes.position, col = ridgeGeo.attributes.color;
+  const m = new THREE.Mesh(g, tunnelMountainMat); m.frustumCulled = false; scene.add(m); return m;
+}
+const tunnelMountainMat = new THREE.MeshLambertMaterial({vertexColors: true, flatShading: true, side: THREE.DoubleSide});
+const tunnelMountains = [mountainMesh(), mountainMesh()], mountainShown = [-1, -1];
+const mountainBands = [[.2, srgb(0x4c7038)], [.36, srgb(0x66704a)], [.68, srgb(0x7d7770)], [9, srgb(0xf2f4f7)]];   // forest, scrub, rock, snow by height
+// Smooth 0..1 noise over a plane, one random value per unit square corner.
+function noise2(x, y){
+  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u*u*(3 - 2*u), b = v*v*(3 - 2*v), at = (p, q) => hash(p*1.31 + q*7.77);
+  return (at(i, j)*(1 - a) + at(i + 1, j)*a)*(1 - b) + (at(i, j + 1)*(1 - a) + at(i + 1, j + 1)*a)*b;
+}
+const blunt = f => 1 - Math.pow(1 - f, 1.35);                  // rounds a straight 0..1 slope off towards the top, so the summit is no needle
+function shapeMountain(mesh, t){
+  const start = tunnelStart(t), pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color, peakAt = TUNNEL_LEN*(.42 + .16*hash(t*3.7 + 1));
   for (let r = 0; r < RINGS; r++){
-    const s = start + r*SEG_LEN_M, dist = Math.min(r*SEG_LEN_M, TUNNEL_LEN - r*SEG_LEN_M), p = trackAt(s), cos = Math.cos(p.H), sin = Math.sin(p.H);
-    const crag = 1 + .3*(hash(r*1.7 + t*13) - .5)*Math.min(1, dist/60);               // a craggy skyline, none at the portals
-    const h = Math.min(PORTAL_H_M + 3 + RIDGE_END_RISE*dist, RIDGE_H_M)*crag, halfW = h/RIDGE_SIDE;
+    const z = r*MOUNTAIN_RING_M, p = trackAt(start + z), cos = Math.cos(p.H), sin = Math.sin(p.H);
+    const climb = z < peakAt ? z/peakAt : (TUNNEL_LEN - z)/(TUNNEL_LEN - peakAt);      // 0 at a portal, 1 under the peak
+    const h = PORTAL_H_M + 3 + (PEAK_H_M - PORTAL_H_M - 3)*blunt(climb), halfW = FOOT_HALF_W_M + (MOUNTAIN_HALF_W_M - FOOT_HALF_W_M)*Math.sqrt(climb)*Math.min(1, .55 + climb);
+    const rough = Math.min(1, climb*5);                                                // smooth at the portals, where the end ring also stays below the wall's top
     for (let i = 0; i < RING_PTS; i++){
-      const level = i <= RIDGE_LEVELS ? i : 2*RIDGE_LEVELS - i, f = level/RIDGE_LEVELS, x = (i <= RIDGE_LEVELS ? -1 : 1)*(1 - f)*halfW;
-      const y = RIDGE_BASE_M + f*(h - RIDGE_BASE_M), v = r*RING_PTS + i, c = ridgeBands.find(b => y/RIDGE_H_M < b[0])[1];
-      pos.setXYZ(v, p.x - cos*x, p.y + y, p.z + sin*x); col.setXYZ(v, c.r, c.g, c.b);
+      const f = 1 - Math.abs(i/SIDE_LEVELS - 1), x = (i/SIDE_LEVELS - 1)*halfW;
+      const crag = 1 + rough*(1 - .6*f*climb)*(.75*(noise2(x/70 + t*31, z/70) - .5) + .3*(noise2(x/24 + t*17, z/24 + 50) - .5));
+      const full = MOUNTAIN_BASE_M + blunt(f)*(h - MOUNTAIN_BASE_M)*crag, y = climb > 0 ? full : Math.min(full, PORTAL_H_M - .3), v = r*RING_PTS + i;
+      const up = y/PEAK_H_M + .12*(hash(v*1.9 + t) - .5), c = mountainBands.find(b => up < b[0])[1], shade = .88 + .24*hash(v*2.7);
+      pos.setXYZ(v, p.x - cos*x, p.y + y, p.z + sin*x); col.setXYZ(v, c.r*shade, c.g*shade, c.b*shade);
     }
   }
   pos.needsUpdate = col.needsUpdate = true;
 }
 const portalWalls = instanced(portalGeo, concrete, 2);
 const portalTrim = instanced(box, concrete, 2*3);            // per portal: cap on top, then two wing walls
-let tunnelShown = -2;                                        // index of the tunnel whose segments are loaded; -1 none, -2 nothing written yet
+const TUNNEL_KEEP_M = 800;                                   // a passed tunnel stays until the fog has swallowed it (scene.js: 760 m)
+let tunnelShown = -1;                                        // index of the tunnel whose segments are loaded; -1 nothing written yet
 function put(mesh, i, s, x, y, z, ry, sx, sy, sz){           // x sideways, z along the road, both measured from the road point at s
   const p = trackAt(s), cos = Math.cos(p.H), sin = Math.sin(p.H);
   dummy.position.set(p.x - cos*x + sin*z, p.y + y, p.z + sin*x + cos*z);
   dummy.rotation.set(0, p.H + ry, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
 }
 function placeTunnel(){
-  const t = Math.max(0, Math.floor((S.s - 40 - TUNNEL_OFF - TUNNEL_LEN) / TUNNEL_SP) + 1), start = TUNNEL_OFF + t*TUNNEL_SP;
-  const want = start < S.s + 800 ? t : -1, on = want < 0 ? 0 : 1;
-  if (want === tunnelShown) return;
-  tunnelShown = want;
+  const t = Math.max(0, Math.floor((S.s - TUNNEL_KEEP_M - TUNNEL_OFF - TUNNEL_LEN) / TUNNEL_SP) + 1), start = tunnelStart(t);
+  if (t === tunnelShown) return;
+  tunnelShown = t;
+  for (const k of [t, t + 1]) if (mountainShown[k % 2] !== k){ mountainShown[k % 2] = k; shapeMountain(tunnelMountains[k % 2], k); }
   for (let j = 0; j < TUNNEL_SEGS; j++){
     const s = start + (j + .5)*SEG_LEN_M, p = trackAt(s);
     dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(-Math.atan(slopeAt(s)), p.H, 0, 'YXZ');
-    dummy.scale.set(on, 1, 1); dummy.updateMatrix();
+    dummy.scale.set(1, 1, 1); dummy.updateMatrix();
     tunnelInside.setMatrixAt(j, dummy.matrix); tunnelLights.setMatrixAt(j, dummy.matrix);
   }
-  tunnelHill.visible = want >= 0;
-  if (want >= 0) shapeRidge(start, want);
   [-1, 1].forEach((end, e) => {                              // end -1 = entrance, +1 = exit
     const s = end < 0 ? start + PORTAL_THICK_M/2 : start + TUNNEL_LEN - PORTAL_THICK_M/2;
-    put(portalWalls, e, s, 0, 0, 0, 0, on, on, on);
-    put(portalTrim, e*3, s, 0, PORTAL_H_M + .4, 0, 0, 2*PORTAL_HALF_W_M + 1, .8, PORTAL_THICK_M + 1.2*on);
-    [-1, 1].forEach((side, w) => put(portalTrim, e*3 + 1 + w, s, side*(PORTAL_HALF_W_M - .4), 2.2, end*(WING_LEN_M/2 + PORTAL_THICK_M/2), 0, .8*on, 5.4, WING_LEN_M));
+    put(portalWalls, e, s, 0, -.2, 0, 0, 1, 1, 1);            // sunk a little, so the sill under the opening stays below the road
+    put(portalTrim, e*3, s, 0, PORTAL_H_M + .4, 0, 0, 2*PORTAL_HALF_W_M + 1, .8, PORTAL_THICK_M + 1.2);
+    [-1, 1].forEach((side, w) => put(portalTrim, e*3 + 1 + w, s, side*(PORTAL_HALF_W_M - .4), 2.2, end*(WING_LEN_M/2 + PORTAL_THICK_M/2), 0, .8, 5.4, WING_LEN_M));
   });
   for (const m of [tunnelInside, tunnelLights, portalWalls, portalTrim]) m.instanceMatrix.needsUpdate = true;
 }
@@ -175,6 +185,7 @@ const placeRocks = belt(rocks, 30, 24, 60, (k, side, s) => {
 }, {coloured: true, clear: true});
 
 // Buildings come in stretches (a town every few km), set well back from the road.
+// None beside a tunnel: they would poke out of its mountain or hide it.
 const BUILDING_SP = 45, TOWN_PERIOD_M = 1500;
 const isTown = s => Math.sin(s/TOWN_PERIOD_M*Math.PI*2/1.2 + 1) > .3;
 const windowTex = (lit) => { const t = THREE.canvasTexture(canvasOf(64, 128, (x, w, h) => {
@@ -189,7 +200,7 @@ const buildingMat = new THREE.MeshLambertMaterial({color: 0xffffff, map: windowT
 const buildings = instanced(box, buildingMat, 2*24);
 const placeBuildings = belt(buildings, BUILDING_SP, 24, 60, (k, side, s) => {
   const w = 10 + hash(k*1.1 + side)*12, d = 10 + hash(k*2.2 + side)*8, h = 14 + hash(k*3.3 + side)*28;
-  if (!isTown(s) || hash(k*4.4 + side) < .25) return false;
+  if (!isTown(s) || inTunnel(s, 80) || hash(k*4.4 + side) < .25) return false;
   const lat = side*(BARRIER + 24 + d/2 + hash(k*5.5 + side)*40), H = standAt(s, lat);
   dummy.rotation.set(0, H, 0); dummy.scale.set(w, h, d); dummy.position.y += h/2 - .3;
   const g = .35 + hash(k*6.6)*.35; tint.setRGB(g, g*(.9 + hash(k*7.7)*.15), g*.9); return true;
