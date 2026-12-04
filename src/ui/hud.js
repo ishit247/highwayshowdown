@@ -1,7 +1,9 @@
 // The 2D overlay canvas: cockpit or corner gauge, score, damage bar, gearbox and lights status,
 // indicator arrows, hints and the WRECKED screen.
 import { S, car } from '../state.js';
-import { drawCockpit, drawGauge, FONT } from './dashboard.js';
+import { drawCockpit } from './dashboard.js';
+import { drawGauge } from './gauges.js';
+import { FONT, setCabinLight } from './draw.js';
 import { sigPh } from '../render/frame.js';
 
 const hudc = document.getElementById('hud');
@@ -15,6 +17,7 @@ const hud = hudc.getContext('2d');
 export function drawHUD(){
   const dpr = hudc.width/innerWidth, Wd = innerWidth, Hd = innerHeight;
   hud.setTransform(dpr,0,0,dpr,0,0); hud.clearRect(0,0,Wd,Hd);
+  setCabinLight(S.dark);
   if (S.cam==='fp') drawCockpit(hud,Wd,Hd);
   else { const r = Math.min(Hd*.15,120); drawGauge(hud, Wd-r*1.9, Hd-r*1.5, r); }
   // damage flash

@@ -1,12 +1,12 @@
 /* Highway Showdown - service worker: makes the game work offline once it has been opened. */
-const CACHE = 'highway-dash-v20';   // bumped: dents and scratches (new files cars/paint.js, render/dents.js)
+const CACHE = 'highway-dash-v21';   // bumped: a cabin per car (new files ui/draw.js, ui/gauges.js, ui/steering-wheel.js)
 const ASSETS = ['./car-game.html', './lib/three/three.module.js', './lib/three/three.core.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './src/main.js', './src/three.js', './src/config.js', './src/state.js', './src/game.js',
   './src/cars/specs.js', './src/cars/shapes.js', './src/cars/build-car.js', './src/cars/engine-bay.js', './src/cars/rims.js', './src/cars/paint.js',
   './src/world/road.js', './src/world/track.js', './src/world/scenery.js',
   './src/sim/step.js', './src/sim/driving.js', './src/sim/gearbox.js', './src/sim/collisions.js', './src/sim/traffic.js', './src/sim/feedback.js',
   './src/render/scene.js', './src/render/frame.js', './src/render/headlights.js', './src/render/rain.js', './src/render/effects.js', './src/render/skids.js', './src/render/dents.js',
-  './src/ui/hud.js', './src/ui/dashboard.js', './src/ui/menu.js',
+  './src/ui/hud.js', './src/ui/draw.js', './src/ui/gauges.js', './src/ui/steering-wheel.js', './src/ui/dashboard.js', './src/ui/menu.js',
   './src/audio/engine-sound.js', './src/audio/effects.js',
   './src/input/keys.js', './src/settings.js'];
 

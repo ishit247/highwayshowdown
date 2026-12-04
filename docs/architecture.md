@@ -96,7 +96,10 @@ src/
   render/effects.js      particles, flames
   render/skids.js        skid marks (one ring-buffer mesh) and tyre smoke, both driven by S.skid
   render/dents.js        pushes the body in at a hit and wears the paint; called through sim/feedback.js, visual only
-  ui/hud.js  ui/dashboard.js  ui/menu.js
+  ui/hud.js  ui/menu.js
+  ui/dashboard.js        the cockpit view: doors, pillars, mirrors, dash and controls, chosen by car.cabin (data in cars/specs.js)
+  ui/steering-wheel.js   steering wheel, arms and hands;  ui/gauges.js  the speedometers
+  ui/draw.js             shared 2D helpers: shapes, text, trim textures, and lit(), which darkens cabin colours at night
   audio/engine-sound.js  the audio context and the continuous sounds;  audio/effects.js  one-shot sounds
   input/keys.js          keydown/keyup/mouse -> keys and toggles in S
   settings.js            remembered choices (car, gearbox mode, camera) in browser storage, key highway-dash:v1:settings
