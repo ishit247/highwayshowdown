@@ -5,13 +5,13 @@ import { render3D, rebuildPlayer, updateSignals, addTrafficMesh, removeTrafficMe
 import { emit } from './render/effects.js';
 import { drawHUD } from './ui/hud.js';
 import { AU } from './audio/engine-sound.js';
-import { popSound, crashSound } from './audio/effects.js';
+import { popSound, crashSound, chime } from './audio/effects.js';
 import { feedback } from './sim/feedback.js';
 import { step } from './sim/step.js';
 import { listenForInput } from './input/keys.js';
 import { S, car, look } from './state.js';
 
-Object.assign(feedback, { crashSound, popSound, emit, trafficAdded: addTrafficMesh, trafficRemoved: removeTrafficMesh, dent: dentCar, scrape: scrapePlayer });
+Object.assign(feedback, { crashSound, popSound, chime, emit, trafficAdded: addTrafficMesh, trafficRemoved: removeTrafficMesh, dent: dentCar, scrape: scrapePlayer });
 listenForInput();
 rebuildPlayer();                                          // idle scene behind the menu
 

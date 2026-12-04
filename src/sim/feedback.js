@@ -8,6 +8,7 @@ export const feedback = {
   emit(kind, x, y, z, vx, vy, vz, life, size, col){},   // kind 0 = smoke, 1 = spark
   dent(t, x, z, ux, uz, dmg){},                         // t = traffic record, null = the player; hit at (x, z) and pushed along (ux, uz) in that car's own frame (+x left, +z forward)
   scrape(side, lean, amount){},                         // the player's side (+1 left, -1 right) on a rail; lean +1 = front end in, -1 = rear end in; amount of paint worn, 0..1
+  chime(name){},                                        // 'gate', 'finish' or 'timeup'
   trafficAdded(t){},
   trafficRemoved(t){},
 };

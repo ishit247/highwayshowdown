@@ -24,6 +24,16 @@ export function popSound(a){
   o.connect(og); og.connect(AU.master); o.start(t); o.stop(t+.2);
   for (let i=0, n=a>1.5 ? P.tail : 1; i<n; i++) noiseBurst(t+.06+i*.045+Math.random()*.04,'bandpass',band(),1.4,Math.max(.08,.32-.05*i)*v,.025);   // crackle
 }
+// the notes (Hz) of each chime, played one after the other
+const CHIMES = {gate:[660,990], finish:[523,659,784,1047], timeup:[330,220]}, NOTE_GAP = .12;
+export function chime(name){
+  if(!AU.ctx) return; const ctx=AU.ctx;
+  CHIMES[name].forEach((f,i)=>{
+    const t=ctx.currentTime+i*NOTE_GAP, o=ctx.createOscillator(); o.type='triangle'; o.frequency.value=f;
+    const g=ctx.createGain(); g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.25,t+.01); g.gain.exponentialRampToValueAtTime(.001,t+.4);
+    o.connect(g); g.connect(AU.master); o.start(t); o.stop(t+.42);
+  });
+}
 export function crashSound(a){
   if(!AU.ctx) return; const ctx=AU.ctx, t=ctx.currentTime;
   const s=ctx.createBufferSource(); s.buffer=AU.nb; const f=ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=1800;

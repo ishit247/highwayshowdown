@@ -1,7 +1,7 @@
 // Keyboard and mouse. Held keys go into `keys` (read by the simulation each frame); presses toggle the
 // player's choices in S. Keep this list in step with the start-menu help text in car-game.html and CLAUDE.md.
 import { S, keys, free, look } from '../state.js';
-import { sel, select, menuOpen } from '../ui/menu.js';
+import { sel, select, stepMode, menuOpen } from '../ui/menu.js';
 import { settings, saveSettings } from '../settings.js';
 import { shiftUp, shiftDown } from '../sim/gearbox.js';
 import { startGame, openMenu } from '../game.js';
@@ -16,6 +16,8 @@ export function listenForInput(){
     if (menuOpen()){
       if (k==='arrowleft') select(sel-1);
       else if (k==='arrowright') select(sel+1);
+      else if (k==='arrowup') stepMode(-1);
+      else if (k==='arrowdown') stepMode(1);
       else if (k>='1' && k<='5') select(+k-1);
       else if (k==='enter' || k===' ') startGame();
       return;

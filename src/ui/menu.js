@@ -1,5 +1,6 @@
-// The start menu: one card per car, and which car is selected.
+// The start menu: one card per car, the game mode, and which of each is selected.
 import { CARS } from '../cars/specs.js';
+import { MODES } from '../sim/modes.js';
 
 const menu = document.getElementById('menu'), cardsEl = document.getElementById('cards');
 import { settings, saveSettings } from '../settings.js';
@@ -21,6 +22,18 @@ function buildMenu(){
   });
 }
 buildMenu();
+
+// Game mode: one button per mode, with the goal of the chosen one underneath.
+const modesEl = document.getElementById('modes'), goalEl = document.getElementById('goal'), modeNames = Object.keys(MODES);
+const modeEls = modeNames.map(name=>{
+  const b = document.createElement('button'); b.type='button'; b.className='opt'; b.dataset.mode=name; b.textContent=MODES[name].name;
+  b.onclick = ()=>{ selectMode(name); b.blur(); };
+  modesEl.appendChild(b); return b;
+});
+function showMode(){ modeEls.forEach(b=>b.classList.toggle('on', b.dataset.mode===settings.mode)); goalEl.textContent = MODES[settings.mode].goal; }
+function selectMode(name){ settings.mode = name; showMode(); saveSettings(); }
+export function stepMode(by){ selectMode(modeNames[(modeNames.indexOf(settings.mode)+by+modeNames.length)%modeNames.length]); }   // wraps round at both ends
+showMode();
 
 // Volume and quality controls. They apply at once and are remembered.
 const volumeEl = document.getElementById('volume'), volumeOut = document.getElementById('volumeOut');

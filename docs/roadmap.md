@@ -14,6 +14,8 @@
 **Last updated:** 2026-11-15
 **Tracking:** 39 tasks · 4 done · 0 in progress · 1 waiting · 35 todo
 
+**Latest (2026-12-04):** game modes are done and play-tested (endless, time trial, checkpoint race; chosen in the start menu, cache `highway-dash-v22`). Next: the local leaderboard.
+
 **Current position (2026-11-14):** the Three.js upgrade and the split into ES modules (`src/`) are both done. All 9 checks in `tests/` pass, and the module version replays a scripted drive with the same state as the single file. The sRGB colour pipeline and physical light units are in (day and night checked in screenshots; all 9 checks passed before the final lamp edits). The coupe's rear band and headlamps now use the unlit lamp materials so they show at night. Everything is committed, including the settings screen and the rename of the game to Highway Showdown (cache `highway-dash-v9`); both were tried by hand and approved on 2026-11-14. Night mode (K) is play-tested and done, and K now cycles day, night and an automatic day/night cycle (240 s per day, `DAY_LENGTH` in `src/render/frame.js`; cache `highway-dash-v10`). Brake and reverse lights are done too. Internal ids (`highway-dash:v1:settings` storage key, `Play-Highway-Dash.bat`) keep the old name on purpose. The coupe's front amber indicators are still static and dull. The Muscle GT, Coupe and Hypercar now have their own rims (gunmetal web with red calipers, forked gold, polished chrome Y with blue calipers; `src/cars/rims.js`, close-ups in `previews/rim-*.png`); the Hatch and Sedan keep the plain spokes. Weather is built (J key, rain sound, night sheen, cache `highway-dash-v12`), waiting for a hand look. The checks "T, X, Z, C, L, B toggle" and "player never overlaps an NPC car" fail on the last commit too, before the weather work; they need their own look.
 
 ## Where we are (done)
@@ -51,11 +53,11 @@
 ## Phase 3 — Gameplay (P1/P2)
 | Task | Effort | Model | Status | Notes |
 |---|---|---|---|---|
-| Game modes: endless (now), time trial, checkpoint race | M | STD | Todo | |
+| Game modes: endless, time trial, checkpoint race | M | STD | Done 2026-12-04 (play-tested by hand) | Rules and numbers in `src/sim/modes.js`, gantries in `src/world/gates.js`. Time trial: 5 km. Checkpoint race: 8 gates, 800 m apart, time per gate set per car. Results are not stored yet; that is the leaderboard item below |
 | Race against AI cars | L | **HIGH** | Todo | Reuses and extends the traffic AI |
 | Police chase mode | L | **HIGH** | Todo | New AI behaviour and collision rules |
 | Coins / score multipliers for close passes and clean driving | S–M | STD | Todo | |
-| Local leaderboard (best scores per car) | S | STD | Todo | Browser storage, escape any names shown |
+| Local leaderboard (best scores per car) | S | STD | Todo | Browser storage, escape any names shown. Best per car and mode: score in endless, `S.raceT` in the other two |
 | Ghost car of your best lap | L | **HIGH** | Todo | Needs the simulation to replay identically |
 | Several tracks (city, desert, mountain, coast) | L | STD | Todo | Needs the scenery work first |
 

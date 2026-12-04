@@ -71,7 +71,7 @@ car-game.html            shell: canvas, menu markup and help text, the file:// n
 src/
   main.js                bootstrap and the game loop only; plugs audio, particles and car meshes into sim/feedback.js
   three.js               re-exports lib/three with ColorManagement off; every module imports Three.js from here
-  config.js              road cross-section shared by sim, track and traffic (HALF, LIM, BARRIER, LANES)
+  config.js              road cross-section shared by sim, track and traffic (HALF, LIM, BARRIER, LANES), and where a run starts (START_S)
   state.js               the one owner of S and the current car (newRun), plus keys, W, look, free
   game.js                startGame / openMenu (a run starts and ends only here)
   cars/specs.js          STYLES, CARS (data only)
@@ -83,7 +83,9 @@ src/
   world/road.js          road shape: curvature, hills, trackAt, placeOn (no Three.js objects)
   world/track.js         road, grass and rail ribbons, trees and lamps
   world/scenery.js       mountains, clouds, bushes, rocks, buildings (instanced, recycled by index with hash()), bridges and tunnels at fixed spacing; visual only
-  sim/step.js            one simulation step: drive -> gearbox -> traffic -> score -> damage smoke
+  world/gates.js         the checkpoint and finish gantries (two, reused: the last gate passed and the next one)
+  sim/step.js            one simulation step: drive -> gearbox -> traffic -> mode -> score -> damage smoke
+  sim/modes.js           MODES (endless, time trial, checkpoint race): gates, race clock, and how a run ends (S.over)
   sim/driving.js         pedals and steering from keys, speed, rail clamp, indicator self-cancel
   sim/gearbox.js         auto/manual/neutral, manual shifts (Q/E), pop queue, rpm, speedo needle
   sim/collisions.js      crash damage, player-NPC contacts, damage smoke
@@ -102,7 +104,7 @@ src/
   ui/draw.js             shared 2D helpers: shapes, text, trim textures, and lit(), which darkens cabin colours at night
   audio/engine-sound.js  the audio context and the continuous sounds;  audio/effects.js  one-shot sounds
   input/keys.js          keydown/keyup/mouse -> keys and toggles in S
-  settings.js            remembered choices (car, gearbox mode, camera) in browser storage, key highway-dash:v1:settings
+  settings.js            remembered choices (car, game mode, gearbox mode, camera, volume, quality) in browser storage, key highway-dash:v1:settings
 tests/                   scripted headless checks (see section 8)
 ```
 Differences from the plan that preceded the split, and why:
@@ -180,6 +182,7 @@ Match the check to the risk (see CLAUDE.md "How much verification").
 - Flames and pops occur only on gear changes: two bursts on upshift, four on downshift, none while holding the gas.
 - In neutral, throttle gives no acceleration and engine rpm still rises.
 - `V` cycles cockpit, chase and free camera; `T`, `X`, `Z`, `C`, `L`, `B` toggle what the menu says they do.
+- The time trial's clock starts on pulling away and stops at the finish; the checkpoint race ends at gate 8 or when the time runs out; endless has neither.
 - The service worker installs and the cache holds every file in `sw.js`.
 
 **Built:** `node tests/run.mjs` runs them all (about 3 minutes, software rendering) and prints one line per check. `tests/harness.mjs` starts `serve.js` on port 8124 and headless Edge with a throw-away profile. Before any game code runs, it seeds `Math.random` and replaces `requestAnimationFrame` with hand-stepped 1/64 s frames, so every run is identical. The checks read the game through its own modules (`import('/src/state.js')`, see `installProbe`), and the contact check uses a small autopilot that steers at traffic. Scripts cannot judge feel (sound level, handling); those still need the player.

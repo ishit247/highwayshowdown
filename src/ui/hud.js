@@ -1,6 +1,7 @@
-// The 2D overlay canvas: cockpit or corner gauge, score, damage bar, gearbox and lights status,
-// indicator arrows, hints and the WRECKED screen.
+// The 2D overlay canvas: cockpit or corner gauge, score or race clock, damage bar, gearbox and lights status,
+// indicator arrows, hints and the screen at the end of a run.
 import { S, car } from '../state.js';
+import { MODES, gateS, legTime, timeLeft } from '../sim/modes.js';
 import { drawCockpit } from './dashboard.js';
 import { drawGauge } from './gauges.js';
 import { FONT, setCabinLight } from './draw.js';
@@ -14,6 +15,40 @@ function resize() {
 addEventListener('resize', resize); resize();
 const hud = hudc.getContext('2d');
 
+const km = m => (m/1000).toFixed(2)+' km';
+function clock(t){
+  const cs = Math.floor(t*100), sec = Math.floor(cs/100);
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0');
+}
+
+const LOW_TIME = 5;                                          // seconds left at which the clock turns red
+// top left: what this mode is about, large, and the details under it
+function drawProgress(){
+  const m = MODES[S.mode];
+  let head, detail, low = false;
+  if (!m.gates){ head = 'Score '+S.score; detail = km(S.dist)+' · overtakes '+S.overtakes; }
+  else {
+    const next = Math.min(S.gate+1, m.gates), ahead = km(Math.max(0, gateS(next)-S.s));
+    if (m.limited){ const left = timeLeft(); low = left<LOW_TIME; head = 'Time left '+clock(left); detail = `checkpoint ${next} of ${m.gates} in ${ahead}`; }
+    else { head = 'Time '+clock(S.raceT); detail = 'finish in '+ahead; }
+  }
+  hud.textBaseline='top'; hud.textAlign='left'; hud.fillStyle = low ? '#ff5a46' : '#fff'; hud.shadowColor='rgba(0,0,0,.7)'; hud.shadowBlur=4;
+  hud.font=`bold 22px ${FONT}`; hud.fillText(head, 18, 14);
+  hud.font=`14px ${FONT}`; hud.fillStyle='#dfe8f5'; hud.fillText(detail+' · '+car.name, 18, 42);
+  if (S.gateNote>0){                                         // under the clock it adds to, clear of the gantry overhead
+    hud.globalAlpha = Math.min(1,S.gateNote); hud.fillStyle='#7dffb0'; hud.font=`bold 22px ${FONT}`;
+    hud.fillText(`Checkpoint ${S.gate}  +${legTime().toFixed(1)} s`, 18, 66); hud.globalAlpha = 1;
+  }
+}
+
+const ENDINGS = {wrecked:['WRECKED','#ff4a36'], finished:['FINISHED','#43d17a'], timeup:['OUT OF TIME','#ffb300']};
+function resultText(){
+  const m = MODES[S.mode];
+  if (!m.gates) return 'Score '+S.score+'  ·  '+km(S.dist);
+  if (S.over==='finished') return `${clock(S.raceT)}  ·  average ${Math.round(m.gates*m.spacing/S.raceT*3.6)} km/h`;
+  return m.limited ? `${S.gate} of ${m.gates} checkpoints` : km(gateS(m.gates)-S.s)+' short of the finish';
+}
+
 export function drawHUD(){
   const dpr = hudc.width/innerWidth, Wd = innerWidth, Hd = innerHeight;
   hud.setTransform(dpr,0,0,dpr,0,0); hud.clearRect(0,0,Wd,Hd);
@@ -23,9 +58,7 @@ export function drawHUD(){
   // damage flash
   if (S.flash>0){ const g=hud.createRadialGradient(Wd/2,Hd/2,Hd*.3,Wd/2,Hd/2,Hd*.85); g.addColorStop(0,'rgba(255,0,0,0)'); g.addColorStop(1,`rgba(255,20,0,${S.flash})`); hud.fillStyle=g; hud.fillRect(0,0,Wd,Hd); }
   // top info
-  hud.textBaseline='top'; hud.textAlign='left'; hud.fillStyle='#fff'; hud.shadowColor='rgba(0,0,0,.7)'; hud.shadowBlur=4;
-  hud.font=`bold 22px ${FONT}`; hud.fillText('Score '+S.score, 18, 14);
-  hud.font=`14px ${FONT}`; hud.fillStyle='#dfe8f5'; hud.fillText((S.dist/1000).toFixed(2)+' km · overtakes '+S.overtakes+' · '+car.name, 18, 42);
+  drawProgress();
   hud.textAlign='right'; hud.fillStyle='#fff'; hud.font=`bold 14px ${FONT}`; hud.fillText('DAMAGE', Wd-18, 14);
   hud.shadowBlur=0;
   const bw=170, bx=Wd-18-bw; hud.fillStyle='rgba(0,0,0,.55)'; hud.fillRect(bx,34,bw,10);
@@ -50,9 +83,10 @@ export function drawHUD(){
     hud.fillText('W gas · S brake/reverse · A/D steer · Space handbrake · V camera · Z/C indicators · L lights · T gearbox (manual: Q/E) · X neutral · N A/C', Wd/2, Hd*.12); hud.globalAlpha=1; hud.shadowBlur=0;
   }
   if (S.over){
-    hud.fillStyle='rgba(0,0,0,.6)'; hud.fillRect(0,0,Wd,Hd); hud.textAlign='center'; hud.textBaseline='middle'; hud.fillStyle='#ff4a36';
-    hud.font=`bold 64px ${FONT}`; hud.fillText('WRECKED', Wd/2, Hd*.38);
-    hud.fillStyle='#fff'; hud.font=`24px ${FONT}`; hud.fillText('Score '+S.score+'  ·  '+(S.dist/1000).toFixed(2)+' km', Wd/2, Hd*.38+60);
-    hud.font=`18px ${FONT}`; hud.fillStyle='#cfd8e6'; hud.fillText('R — restart     M — change car', Wd/2, Hd*.38+100);
+    const [title, color] = ENDINGS[S.over];
+    hud.fillStyle='rgba(0,0,0,.6)'; hud.fillRect(0,0,Wd,Hd); hud.textAlign='center'; hud.textBaseline='middle'; hud.fillStyle=color;
+    hud.font=`bold 64px ${FONT}`; hud.fillText(title, Wd/2, Hd*.38);
+    hud.fillStyle='#fff'; hud.font=`24px ${FONT}`; hud.fillText(resultText(), Wd/2, Hd*.38+60);
+    hud.font=`18px ${FONT}`; hud.fillStyle='#cfd8e6'; hud.fillText('R — restart     M — change car or mode', Wd/2, Hd*.38+100);
   }
 }

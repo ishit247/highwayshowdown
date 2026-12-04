@@ -21,7 +21,7 @@ export function crash(dmg, wx, wy, wz){
   if (dmg>2) S.pullBias = Math.max(-1,Math.min(1,S.pullBias+(Math.random()-.5)*dmg*.1));
   if (dmg>3.5 && S.cracks.length<7) addCrack();
   for(let i=0;i<Math.min(24,6+dmg*2);i++) feedback.emit(1,wx,wy,wz,(Math.random()-.5)*10+W.fx*S.v*.4,Math.random()*5,(Math.random()-.5)*10+W.fz*S.v*.4,.5+Math.random()*.5,.35,0xffcc66);
-  if (S.health<=0){ S.over=true; feedback.crashSound(1); }
+  if (S.health<=0){ S.over='wrecked'; feedback.crashSound(1); }
 }
 
 // half the bumper-to-bumper length at which the player and NPC car t touch

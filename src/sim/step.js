@@ -3,6 +3,7 @@ import { S } from '../state.js';
 import { drive } from './driving.js';
 import { updateGearbox } from './gearbox.js';
 import { updateTraffic } from './traffic.js';
+import { updateMode } from './modes.js';
 import { damageSmoke } from './collisions.js';
 
 export function step(dt){
@@ -10,6 +11,7 @@ export function step(dt){
   drive(dt, live, dmgf);
   updateGearbox(dt);
   updateTraffic(dt, live);
+  updateMode(dt);
   S.score = Math.floor(S.dist/10) + S.overtakes*50;
   damageSmoke(dt, dmgf);
 }

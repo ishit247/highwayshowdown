@@ -9,7 +9,7 @@ import { settings } from './settings.js';
 import { sel, showMenu, hideMenu } from './ui/menu.js';
 
 export function startGame(){
-  AU.init(); const c = CARS[sel]; AU.setCar(c); clearTraffic(); newRun(c); S.started = true; S.auto = settings.auto; S.cam = settings.cam;
+  AU.init(); const c = CARS[sel]; AU.setCar(c); clearTraffic(); newRun(c); S.started = true; S.auto = settings.auto; S.cam = settings.cam; S.mode = settings.mode;
   camPos.set(0,0,0); rebuildPlayer(); clearSkids(); hideMenu();
   document.activeElement && document.activeElement.blur();
 }

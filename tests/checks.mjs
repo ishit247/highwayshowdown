@@ -268,9 +268,44 @@ async function settingsScreen(p) {
            ok: out.vol === 0.4 && out.q === 'low' && out.low === 1 && out.high >= 1 && out.keys, detail: JSON.stringify(out) };
 }
 
+// Game modes: the car is put just before a gate, then drives over it. Leaves the menu on endless, as it found it.
+async function modes(p) {
+  const pick = async (mode, car) => {
+    if (await p.eval('document.getElementById("menu").style.display === "none"')) await p.press('m');
+    await p.eval(`document.querySelector('[data-mode=${mode}]').click()`);
+    await start(p, car);
+  };
+  const toGate = async s => { await p.eval(`(S => { S.s = ${s - 5}; S.d = 0; S.psi = 0; S.v = 30; S.health = 100; for (const t of __g.traffic) t.s = S.s - 100; })(__g.S)`); await p.run(16); };
+  const now = () => S(p, '({ over: S.over, gate: S.gate, t: S.raceT, s: S.s, v: S.v })');
+
+  await pick('trial', SPORTS_COUPE);
+  await p.run(64); const waiting = await now();                          // the clock waits for the car to pull away
+  await p.down('w'); await p.run(64); await p.up('w'); const running = await now();
+  await toGate(5030); const done = await now();
+  await p.run(64); const after = await now();                            // and stops at the finish
+
+  await pick('checkpoint', COMPACT_HATCH);
+  await p.down('w'); await p.run(64); await p.up('w');
+  const gates = []; for (let k = 1; k <= 8; k++) { await toGate(30 + 800*k); gates.push(await now()); }
+  await p.press('r'); const again = await now();
+  await p.down('w'); await p.run(64); await p.up('w'); await p.run(64*50); const late = await now();   // rolls to a stop: the first leg's time runs out
+
+  await pick('endless', SPORTS_COUPE); await toGate(6430); const endless = await now();
+  await p.press('m');
+  return [
+    { name: 'time trial: the clock starts on pulling away and stops at 5 km',
+      ok: waiting.t === 0 && running.t > .9 && running.t <= 1 && !running.over && done.over === 'finished' && after.t === done.t,
+      detail: `waiting ${waiting.t}, after 1 s ${running.t.toFixed(2)}, end '${done.over}'` },
+    { name: 'checkpoint race: 8 gates finish it, a restart clears it, an empty clock ends it',
+      ok: gates.every((g, i) => g.gate === i + 1 && g.over === (i === 7 ? 'finished' : '')) && again.gate === 0 && again.t < .1 && !again.over && late.over === 'timeup' && late.gate === 0,
+      detail: `gates ${gates.map(g => g.gate).join('')}, end '${gates[7].over}', idle run '${late.over}' at ${late.t.toFixed(1)} s` },
+    { name: 'endless: no gates and no clock', ok: !endless.over && endless.gate === 0 && endless.t === 0, detail: `gate ${endless.gate}, clock ${endless.t}` },
+  ];
+}
+
 export async function runChecks(p) {
   const results = [];
-  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, settingsScreen]) results.push(...[await check(p)].flat());
+  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, settingsScreen]) results.push(...[await check(p)].flat());
   results.push({ name: 'no errors in the console', ok: p.errors.length === 0, detail: p.errors.length ? p.errors.slice(0, 3).join(' | ') : 'clean' });
   return results;
 }
