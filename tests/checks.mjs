@@ -165,6 +165,34 @@ async function skidMarks(p) {
 }
 
 // A long drive that rams traffic (an autopilot steers at the nearest car ahead), then weaves into both rails.
+
+// How deep the player's body is pushed in (metres) and how worn its paint gets, after each kind of driving.
+async function dents(p) {
+  const damage = expr => p.eval(`(() => { let deep = 0, worn = 0;
+    const car = ${expr}; if (!car) return null;
+    for (const m of car.children) if (m.isMesh && m.geometry.attributes.rest){
+      const { position: P, rest: R, scuff: F } = m.geometry.attributes;      // direct children of the car that sit at its origin: car space
+      if (m.position.lengthSq() || m.rotation.x || m.rotation.z) continue;
+      for (let i = 0; i < P.count; i++){ deep = Math.max(deep, Math.hypot(P.getX(i)-R.getX(i), P.getY(i)-R.getY(i), P.getZ(i)-R.getZ(i))); worn = Math.max(worn, F.getX(i)); }
+    } return { deep, worn }; })()`);
+  const clean = async () => { await start(p, COMPACT_HATCH); return damage('__g.playerMesh'); };
+  const ram = async v => {
+    const before = await clean();
+    await p.eval(`(S => { S.v = 25; })(__g.S)`); await p.run(64);
+    await p.eval(`(S => { const t = __g.traffic[0]; t.s = S.s + 6; t.d = S.d; t.v = 5; t.cool = 0; S.psi = 0; S.v = 5 + ${v}; window.__hit = t; })(__g.S)`);
+    await p.run(32);
+    return { before, after: await damage('__g.playerMesh'), other: await p.eval('__hit.hit') };
+  };
+  const slow = await ram(8), fast = await ram(25);
+  await clean();
+  await p.eval(`(S => { S.d = __g.BARRIER; S.v = 20; S.psi = 0; })(__g.S)`); await p.run(48);
+  const rail = await damage('__g.playerMesh'), restart = await clean();
+  const none = r => r.deep === 0 && r.worn === 0;
+  const f = r => `${(r.deep*100).toFixed(1)} cm/${r.worn.toFixed(2)}`;
+  return { name: 'dents: deeper at higher speed, a rail scratches the paint, a restart repairs the car',
+           ok: none(slow.before) && none(restart) && slow.other && fast.other && slow.after.deep > .02 && fast.after.deep > slow.after.deep*1.5 && fast.after.deep < .45 && rail.worn > .2,
+           detail: `slow ${f(slow.after)}, fast ${f(fast.after)}, rail ${f(rail)}, restart ${f(restart)}` };
+}
 // Health is topped up every frame so the run never ends.
 async function contacts(p) {
   await start(p, SPORTS_COUPE, 7);
@@ -242,7 +270,7 @@ async function settingsScreen(p) {
 
 export async function runChecks(p) {
   const results = [];
-  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, noFlamesOnPlainCars, contacts, settingsScreen]) results.push(...[await check(p)].flat());
+  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, settingsScreen]) results.push(...[await check(p)].flat());
   results.push({ name: 'no errors in the console', ok: p.errors.length === 0, detail: p.errors.length ? p.errors.slice(0, 3).join(' | ') : 'clean' });
   return results;
 }

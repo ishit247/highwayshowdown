@@ -1,7 +1,7 @@
 // Bootstrap and the game loop.
 // render/frame.js is imported first: it pulls in the scene, track, cars, particles and headlights in the
 // order they have always been created, so object ids (and with them the renderer's draw order) stay the same.
-import { render3D, rebuildPlayer, updateSignals, addTrafficMesh, removeTrafficMesh } from './render/frame.js';
+import { render3D, rebuildPlayer, updateSignals, addTrafficMesh, removeTrafficMesh, dentCar, scrapePlayer } from './render/frame.js';
 import { emit } from './render/effects.js';
 import { drawHUD } from './ui/hud.js';
 import { AU } from './audio/engine-sound.js';
@@ -11,7 +11,7 @@ import { step } from './sim/step.js';
 import { listenForInput } from './input/keys.js';
 import { S, car, look } from './state.js';
 
-Object.assign(feedback, { crashSound, popSound, emit, trafficAdded: addTrafficMesh, trafficRemoved: removeTrafficMesh });
+Object.assign(feedback, { crashSound, popSound, emit, trafficAdded: addTrafficMesh, trafficRemoved: removeTrafficMesh, dent: dentCar, scrape: scrapePlayer });
 listenForInput();
 rebuildPlayer();                                          // idle scene behind the menu
 

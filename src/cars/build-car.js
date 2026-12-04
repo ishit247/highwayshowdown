@@ -4,6 +4,7 @@ import * as THREE from '../three.js';
 import { extrudeProfile, taperX, lerpN, bez, roundRect, ribbon } from './shapes.js';
 import { addBonnetUnderside, addEngineBay, addHyperEngine } from './engine-bay.js';
 import { rimFace } from './rims.js';
+import { bodyPaint } from './paint.js';
 
 const _tireG = {}, _tireM = new THREE.MeshLambertMaterial({color:0x0b0b0d});
 const RIM_DESIGN = {muscle:'swirl', coupe:'forged', super:'twin'};      // the other cars keep the plain five-spoke rim
@@ -45,15 +46,12 @@ function meshTexture(){
   x.beginPath(); x.moveTo(0,32); x.lineTo(32,0); x.lineTo(64,32); x.lineTo(32,64); x.lineTo(0,32); x.stroke();
   const t = THREE.canvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (_meshTex = t);
 }
-// self-glow that lifts the shaded side panels of dark paint (none on light paint, it would blow out the roof)
-export const glowK = c => .2*Math.max(0, 1 - (.299*c.r+.587*c.g+.114*c.b)*1.25);
 
 export function buildCar(sp, color, opt){
   opt = opt || {};
   const g = new THREE.Group(), k = sp.kind, L=sp.len, W=sp.wid, wr=sp.wr, clear=.22, bh=sp.bodyH, bv=.05;
   const M = c => new THREE.MeshLambertMaterial({color:c});
-  const body  = new THREE.MeshPhongMaterial({color, shininess:90, specular:0x666666});
-  body.emissive.set(color).multiplyScalar(glowK(body.color));
+  const body  = bodyPaint(color);
   const glass = new THREE.MeshPhongMaterial({color:0x0f1a26, shininess:90, specular:0x0a1018, side:THREE.DoubleSide});
   const black = M(0x0c0c0c), gloss = new THREE.MeshPhongMaterial({color:0x111214, shininess:120, specular:0x555555});
   const chrome = new THREE.MeshPhongMaterial({color:0xd0d4da, shininess:120, specular:0xffffff});
@@ -313,6 +311,6 @@ export function buildCar(sp, color, opt){
     }
   }
 
-  Object.assign(g.userData, {hood, body, flames, ind:{L:indL,R:indR}, tail:lampR, reverseLamp:lampRev, wheels, wr, spin:0, baseColor:new THREE.Color(color)});
+  Object.assign(g.userData, {hood, body, flames, ind:{L:indL,R:indR}, tail:lampR, reverseLamp:lampRev, wheels, wr, wid:W, len:L, spin:0, baseColor:new THREE.Color(color)});
   return g;
 }

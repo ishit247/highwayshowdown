@@ -5,9 +5,11 @@ import { renderer, scene, camera, disposeObj, applyAtmosphere } from './scene.js
 import { updateRain } from './rain.js';
 import { updateTrack, placeScenery, setGroundShade } from '../world/track.js';
 import { placeWorld, setSceneryShade, inTunnel } from '../world/scenery.js';
-import { buildCar, glowK } from '../cars/build-car.js';
+import { buildCar } from '../cars/build-car.js';
+import { glowK } from '../cars/paint.js';
 import { updateParts, updateFlames } from './effects.js';
 import { updateSkids } from './skids.js';
+import { dent, scrape, partsOf } from './dents.js';
 import { updateHeadlights } from './headlights.js';
 import { placeOn, slopeAt } from '../world/road.js';
 import { S, W, car, free, look } from '../state.js';
@@ -19,11 +21,14 @@ export const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 
 export let playerMesh = null;
-export function rebuildPlayer(){ if (playerMesh) disposeObj(playerMesh); playerMesh = buildCar(car, car.color, {stripes:car.stripes, flames:true}); scene.add(playerMesh); }
+export function rebuildPlayer(){ if (playerMesh) disposeObj(playerMesh); playerMesh = buildCar(car, car.color, {stripes:car.stripes, flames:true}); partsOf(playerMesh); scene.add(playerMesh); }
 
 const trafficMeshes = new Map();                       // traffic record -> its car mesh
 export function addTrafficMesh(t){ const m = buildCar(t.sp, t.color); scene.add(m); trafficMeshes.set(t, m); }
 export function removeTrafficMesh(t){ disposeObj(trafficMeshes.get(t)); trafficMeshes.delete(t); }
+export function dentCar(t, x, z, ux, uz, dmg){ dent(t ? trafficMeshes.get(t) : playerMesh, x, z, ux, uz, dmg); }
+export function scrapePlayer(side, lean, amount){ scrape(playerMesh, side, lean, amount); }
+const GRIME = new THREE.Color(0x151515);               // a damaged car's paint also dulls a little
 
 /* indicators: one blink phase for every car, the HUD arrows and the tick sound */
 let _sigT = 0;
@@ -72,7 +77,7 @@ export function render3D(dt){
   S.hoodA += ((S.hoodOpen ? .95 : 0) - S.hoodA)*Math.min(1, dt*5);
   playerMesh.userData.hood.rotation.x = -Math.max(dm*.5, S.hoodA);
   if (playerMesh.userData.engine) playerMesh.userData.engine.visible = playerMesh.userData.hood.rotation.x < -.15;
-  playerMesh.userData.body.color.copy(playerMesh.userData.baseColor).lerp(new THREE.Color(0x151515), dm*.55);
+  playerMesh.userData.body.color.copy(playerMesh.userData.baseColor).lerp(GRIME, dm*.25);
   playerMesh.userData.body.emissive.copy(playerMesh.userData.body.color).multiplyScalar(glowK(playerMesh.userData.body.color));
   updateFlames(playerMesh.userData.flames);
 

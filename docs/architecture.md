@@ -77,6 +77,7 @@ src/
   cars/specs.js          STYLES, CARS (data only)
   cars/shapes.js         geometry helpers (extruded profiles, taper, rounded rects, stripes)
   cars/build-car.js      buildCar: body, bonnet, cabin, wheels, lamps, flames, per-car details
+  cars/paint.js          body paint material; its shader draws scratches where the `scuff` attribute is above zero
   cars/engine-bay.js     bonnet underside and engine bays (front-engined cars, Hypercar)
   cars/rims.js           rim faces (canvas textures with cut-out gaps) and calipers for the Muscle GT, Coupe and Hypercar
   world/road.js          road shape: curvature, hills, trackAt, placeOn (no Three.js objects)
@@ -94,6 +95,7 @@ src/
   render/rain.js         falling rain streaks in a box around the camera
   render/effects.js      particles, flames
   render/skids.js        skid marks (one ring-buffer mesh) and tyre smoke, both driven by S.skid
+  render/dents.js        pushes the body in at a hit and wears the paint; called through sim/feedback.js, visual only
   ui/hud.js  ui/dashboard.js  ui/menu.js
   audio/engine-sound.js  the audio context and the continuous sounds;  audio/effects.js  one-shot sounds
   input/keys.js          keydown/keyup/mouse -> keys and toggles in S
@@ -171,6 +173,7 @@ Match the check to the risk (see CLAUDE.md "How much verification").
 - The player never overlaps an NPC car and never ends up past the rail.
 - NPC cars never overlap each other over a long run.
 - Handbrake slides, hard braking and wheelspin leave skid marks; normal driving leaves none, and a restart clears them.
+- A crash dents the body, deeper at higher speed; sliding along the rail scratches the paint; a restart repairs the car.
 - Flames and pops occur only on gear changes: two bursts on upshift, four on downshift, none while holding the gas.
 - In neutral, throttle gives no acceleration and engine rpm still rises.
 - `V` cycles cockpit, chase and free camera; `T`, `X`, `Z`, `C`, `L`, `B` toggle what the menu says they do.
@@ -190,7 +193,7 @@ Match the check to the risk (see CLAUDE.md "How much verification").
 |---|---|---|
 | `buildCar` is still ~260 lines (engine bays and bonnet underside moved out) | Risky to change | Split body, cabin, wheels and lamps into builders per part |
 | Traffic cars rebuild full geometry on spawn | Spikes and memory | Cache geometry per style; instancing later |
-| Some per-frame allocations (damage tint colour, chase-camera target) | Garbage collection hitches | Reuse objects |
+| Some per-frame allocations (chase-camera target) | Garbage collection hitches | Reuse objects |
 | Key hints duplicated in menu, HUD hint and docs | Easy to get out of sync | One key table |
 | Magic numbers throughout | Hard to tune | Named constants in `config.js` |
 | A rule in a render module: indicator self-cancel is called from `render/frame.js` | Breaks dependency rule 2 in spirit | Call it from `sim/step.js` (moves the last tick by one frame) |

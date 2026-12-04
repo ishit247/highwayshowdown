@@ -75,8 +75,14 @@ export function drive(dt, live, dmgf){
   const dLim = Math.min(LIM, BARRIER-.45-.05-bodyExt);
   if (Math.abs(S.d) >= dLim){
     const side = Math.sign(S.d), impact = v*Math.abs(Math.sin(S.psi))+v*.08;
+    const lean = Math.max(-1, Math.min(1, -S.psi*side*10));    // +1 = front end against the rail, -1 = rear end
     S.d = side*dLim;
-    if (S.cool<=0 && impact>2.5){ crash(impact*impact*.02*Math.sqrt(1500/car.mass), W.x, W.y+.5, W.z); S.cool=.5; S.psi = -side*Math.abs(S.psi)*.3 + (-side)*.08; v*=.85; }
+    if (S.cool<=0 && impact>2.5){
+      const dmg = impact*impact*.02*Math.sqrt(1500/car.mass), end = lean<0 ? -1 : 1;
+      feedback.dent(null, -side*car.wid/2, end*car.len*.42, side*.9, -end*.436, dmg);      // the corner that hit, pushed in and along the car
+      crash(dmg, W.x, W.y+.5, W.z); S.cool=.5; S.psi = -side*Math.abs(S.psi)*.3 + (-side)*.08; v*=.85;
+    }
+    if (v>1) feedback.scrape(-side, lean, dt*Math.min(1, v/15)*1.2);
     S.scrapeT = .15; v -= 4*dt*(1+v/20);
     if (v>3) feedback.emit(1,W.x+(-Math.cos(W.H))*side*bodyExt,W.y+.3,W.z+Math.sin(W.H)*side*bodyExt,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.4,.25,0xffd070);
     S.psi *= (1-3*dt);

@@ -27,19 +27,34 @@ export function crash(dmg, wx, wy, wz){
 // half the bumper-to-bumper length at which the player and NPC car t touch
 export const contactLength = t => (car.len+t.sp.len)/2*.92;
 
+// the dents one contact leaves on both cars; t is ds ahead of the player and dd to the right
+function dentBoth(t, ds, dd, sideSwipe, dmg){
+  if (sideSwipe){
+    const right = Math.sign(dd), reach = c => Math.max(-c.len*.4, Math.min(c.len*.4, ds/2));
+    feedback.dent(null, -right*car.wid/2, reach(car), right, 0, dmg);
+    feedback.dent(t, right*t.sp.wid/2, -reach(t.sp), -right, 0, dmg);
+  } else {
+    const ahead = Math.sign(ds) || 1;
+    feedback.dent(null, -dd/2, ahead*car.len/2, 0, -ahead, dmg);
+    feedback.dent(t, dd/2, -ahead*t.sp.len/2, 0, ahead, dmg);
+  }
+}
+
 export function npcContact(t, live){
   const ds = t.s-S.s, dd = t.d-S.d, hl = contactLength(t), hw = (car.wid+t.sp.wid)/2*.9;
   if (!(live && Math.abs(ds)<hl && Math.abs(dd)<hw)) return;
   // damage + bounce only on first contact (1 s cooldown) ...
-  const first = t.cool<=0, old = S.v;
+  const first = t.cool<=0, old = S.v, sideSwipe = Math.abs(dd) > hw*.65;
   if (first){
     const rel = Math.max(2, Math.abs(S.v-t.v)*(ds>0?1:.6));
-    crash(rel*rel*.028*Math.sqrt(1500/car.mass), W.x+W.fx*(ds>0?car.len/2:-car.len/2), W.y+.6, W.z+W.fz*(ds>0?car.len/2:-car.len/2));
+    const dmg = rel*rel*.028*Math.sqrt(1500/car.mass);
+    dentBoth(t, ds, dd, sideSwipe, dmg);
+    crash(dmg, W.x+W.fx*(ds>0?car.len/2:-car.len/2), W.y+.6, W.z+W.fz*(ds>0?car.len/2:-car.len/2));
     t.cool=1; t.hit=true;
-    if (Math.abs(dd)>hw*.65) S.psi += Math.sign(dd)*.12; else S.psi += (Math.random()-.5)*.25;
+    if (sideSwipe) S.psi += Math.sign(dd)*.12; else S.psi += (Math.random()-.5)*.25;
   }
   // ... but the NPC car is SOLID every frame, so you can never drive through it
-  if (Math.abs(dd) > hw*.65){                               // side-swipe: push the two cars apart sideways
+  if (sideSwipe){                               // side-swipe: push the two cars apart sideways
     const ov = hw-Math.abs(dd);
     S.d += -Math.sign(dd)*(ov*.6+.02); t.d += Math.sign(dd)*(ov*.4+.02);
     if (first) S.v *= .96;
