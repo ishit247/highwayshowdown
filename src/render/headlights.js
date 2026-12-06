@@ -54,8 +54,28 @@ export function addNpcLamps(mesh, sp){
   pool.position.set(0, .06, sp.len/2+NPC_POOL.ahead); pool.scale.set(NPC_POOL.wid, 1, NPC_POOL.len);
   lamps.push(pool); mesh.add(...lamps); mesh.userData.npcLamps = lamps;
 }
-// the shared parts must outlive the car: taken off before its mesh is disposed
-export function dropNpcLamps(mesh){ mesh.remove(...mesh.userData.npcLamps); }
+// lamps smashed in a crash (render/dents.js) stop glowing; the pool goes with the last one
+export function showNpcLamps(mesh){
+  const out = mesh.userData.lampOut, l = mesh.userData.npcLamps;
+  if (!out) return;
+  l[0].visible = !out[1]; l[1].visible = !out[0]; l[2].visible = !(out[0] && out[1]);   // l[0] sits on the -x (right) side
+}
+// Police light bar: a red and a blue glow over its two halves, flashed with them by render/frame.js (setBar). Their
+// own materials, as each car flashes on its own; brighter in the dark, as the headlamp glows are.
+const BAR_GLOW_M = 1.5, BAR_GLOW_DAY = .3, BAR_GLOW_NIGHT = 1;
+const barTex = radTex('rgba(255,255,255,1)','rgba(255,255,255,0)');
+function barGlow(lamp, color){
+  const mat = new THREE.SpriteMaterial({map:barTex, color, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity:0});
+  const sp = new THREE.Sprite(mat); sp.scale.setScalar(BAR_GLOW_M); lamp.add(sp); return mat;
+}
+export function addBarGlow(mesh){ const b = mesh.userData.bar; b.glow = {red:barGlow(b.redLamp, 0xff2a2a), blue:barGlow(b.blueLamp, 0x3a6cff)}; }
+export const barGlowStrength = () => BAR_GLOW_DAY + (BAR_GLOW_NIGHT-BAR_GLOW_DAY)*S.dark;
+
+// the shared parts must outlive the car: taken off before its mesh is disposed (a sprite's quad is shared by all sprites)
+export function dropNpcLamps(mesh){
+  const u = mesh.userData; mesh.remove(...u.npcLamps);
+  if (u.bar) for (const lamp of [u.bar.redLamp, u.bar.blueLamp]){ lamp.children[0].material.dispose(); lamp.clear(); }
+}
 export function updateNpcLamps(){
   const k = Math.max(0, (S.dark-.35)/.65);                              // on from dusk: none in daylight
   npcGlowMat.visible = npcPoolMat.visible = k > 0;
@@ -63,8 +83,9 @@ export function updateNpcLamps(){
 }
 
 const _hv = new THREE.Vector3();
-export function updateHeadlights(Hc, sl){
-  const mode = S.started ? S.lights : 0, on = mode>0, focus = mode===2;
+// out: [left, right] lamps smashed in a crash (render/dents.js), or undefined while the car is whole
+export function updateHeadlights(Hc, sl, out){
+  const mode = S.started ? S.lights : 0, focus = mode===2, lit = [mode>0 && !out?.[0], mode>0 && !out?.[1]], on = lit[0] || lit[1];
   const fx = Math.sin(Hc), fz = Math.cos(Hc), rx = -Math.cos(Hc), rz = Math.sin(Hc);
   const P = focus ? {pitch:.03, len:115, rad:3.4, cone:.3,  spotA:.16, spotI:2.8, spotD:140, tgt:60, poolD:58, poolW:5, poolL:96, poolO:.62, glow:.55}
                   : {pitch:.10, len:30, rad:11,  cone:.15, spotA:.62, spotI:1.5, spotD:55,  tgt:20, poolD:22, poolW:13,  poolL:26, poolO:.32, glow:.42};
@@ -72,7 +93,7 @@ export function updateHeadlights(Hc, sl){
   for (let i=0;i<2;i++){
     const sx = i ? 1 : -1, off = car.kind==='super' ? car.wid/2-.19 : car.wid/2-.34, fwd = car.len/2-.1;
     const lx = W.x + fx*fwd + rx*sx*off, lz = W.z + fz*fwd + rz*sx*off;
-    const gl = HL.glows[i], sp = HL.spots[i], showFX = on && S.cam!=='fp';
+    const gl = HL.glows[i], sp = HL.spots[i], showFX = lit[i] && S.cam!=='fp';   // i = 0 is the left lamp (sx -1: rx points right)
     gl.visible = showFX;
     for (let j=0;j<3;j++){
       const c = HL.cones[i*3+j]; c.visible = showFX;
@@ -81,14 +102,15 @@ export function updateHeadlights(Hc, sl){
       c.position.set(lx,lamp,lz); _hv.set(lx+fx, lamp+sl-P.pitch, lz+fz); c.lookAt(_hv); c.scale.set(P.rad*k,P.rad*k,P.len);
     }
     HL.cones[0].material.opacity = P.cone;
-    if (!on){ sp.intensity = 0; continue; }
+    if (!lit[i]){ sp.intensity = 0; continue; }
     gl.position.set(lx+fx*.2,lamp,lz+fz*.2); gl.scale.setScalar(P.glow);
     sp.position.set(lx,lamp,lz); sp.target.position.set(lx+fx*P.tgt, lamp+(sl-P.pitch)*P.tgt, lz+fz*P.tgt);
     sp.angle = P.spotA; sp.intensity = P.spotI*Math.PI; sp.distance = P.spotD;
   }
   HL.pool.visible = on;
-  if (on){ placeOn(HL.poolG, S.s+P.poolD, S.d, S.psi); HL.pool.scale.set(P.poolW, P.poolL, 1); HL.poolMat.opacity = P.poolO; }
+  const share = (lit[0] + lit[1])/2;                                                    // one lamp left lights half as much
+  if (on){ placeOn(HL.poolG, S.s+P.poolD, S.d, S.psi); HL.pool.scale.set(P.poolW, P.poolL, 1); HL.poolMat.opacity = P.poolO*share; }
   const wet = S.rain*(1-S.mist)*S.dark;                                                // reflections need rain and a dark sky
   HL.glint.visible = on && wet > .02;
-  if (HL.glint.visible){ HL.glint.scale.set(P.poolW*.9, P.poolL*1.25, 1); HL.glintMat.opacity = .75*wet; }
+  if (HL.glint.visible){ HL.glint.scale.set(P.poolW*.9, P.poolL*1.25, 1); HL.glintMat.opacity = .75*wet*share; }
 }

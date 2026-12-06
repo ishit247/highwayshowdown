@@ -58,7 +58,7 @@ function makeDentable(car){
   car.updateMatrixWorld(true);
   const toCar = new THREE.Matrix4().copy(car.matrixWorld).invert();
   (function visit(o){
-    if (wheels.has(o) || u.flames.includes(o)) return;
+    if (wheels.has(o) || u.flames.includes(o) || u.npcLamps?.includes(o)) return;   // the headlight pool is light, not metal
     if (o.isMesh) parts.push(dentablePart(o, new THREE.Matrix4().multiplyMatrices(toCar, o.matrixWorld), o.material===u.body));
     o.children.forEach(visit);
   })(car);
@@ -110,6 +110,7 @@ export function dent(car, x, z, ux, uz, dmg){
     const k = near(px,py,pz), b = (px-x)*uz-(pz-z)*ux;
     return k && depth*k*k*(1+.3*Math.sin(b*11+x*5+z*3)*Math.sin(py*13+b*4));
   };
+  breakLamps(car.userData, near, dmg);
   const E = .01;
   for (const g of parts){
     const P = g.geo.attributes.position, N = g.geo.attributes.normal; let moved = false;
@@ -131,6 +132,22 @@ export function dent(car, x, z, ux, uz, dmg){
     P.needsUpdate = N.needsUpdate = true;
     if (g.painted) g.geo.attributes.scuff.needsUpdate = true;
   }
+}
+
+// Lamps break under hits near them: each takes the hit's damage weighted by how close it sat to the dent, and goes
+// out past LAMP_BREAK. lampOut is [left, right] (+x side first); render/headlights.js reads it, both out darkens the glass.
+const LAMP_BREAK = 10, LAMP_IN = .34, DEAD_GLASS = 0x2a2a26;   // health points; lamp centre this far in from the body side
+function breakLamps(u, near, dmg){
+  u.lampHit ||= [0, 0]; u.lampOut ||= [false, false];
+  for (let s=0;s<2;s++){
+    u.lampHit[s] += dmg*near((s ? -1 : 1)*(u.wid/2-LAMP_IN), HIT_Y, u.len/2);
+    if (u.lampHit[s] >= LAMP_BREAK) u.lampOut[s] = true;
+  }
+  if (u.lampOut[0] && u.lampOut[1]) u.head.color.setHex(DEAD_GLASS);
+  // the tail lamps share one material (one band across the back on some cars), so they go out together: tailOut,
+  // read by render/frame.js, which then lights neither tail nor brake lamps
+  u.tailHit = (u.tailHit || 0) + dmg*Math.max(near(u.wid/2-LAMP_IN, HIT_Y, -u.len/2), near(-(u.wid/2-LAMP_IN), HIT_Y, -u.len/2), near(0, HIT_Y, -u.len/2));
+  if (u.tailHit >= LAMP_BREAK) u.tailOut = true;
 }
 
 // The car slides along a rail on one side (side: +1 left, -1 right). lean: +1 front end against it, -1 rear end, 0 flat along it.

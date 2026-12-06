@@ -403,13 +403,14 @@ async function chase(p) {
   const clearRoad = 'for (const o of __g.traffic) if (!o.cop) o.s = S.s + 600;';
   const atTrap = (v) => `(S => { ${clearRoad} const c = __g.cops.find(t => t.parked); S.s = c.s - 20; S.d = 0; S.psi = 0; S.v = ${v}; })(__g.S)`;
   const newRun = async () => { await pickRun(p, 'endless', SPORTS_COUPE); await pullAway(); await p.eval('__g.S.s = 400'); await p.run(1); };   // the first trap is parked by now
-  const goChase = async () => { await newRun(); await p.eval(atTrap(40)); await p.run(1); };                      // 144 km/h past a trap
+  const goChase = async () => { await newRun(); await p.eval(atTrap(40)); await p.run(64); };                     // 144 km/h past a trap
 
-  // a speed trap waits on the shoulder; passing it at 108 km/h does nothing, at 144 km/h it gives chase
+  // a speed trap waits on the shoulder; passing it at 90 km/h does nothing; at 144 km/h it waits until the player is past, then gives chase
   await newRun();
   const parked = await cops();
-  await p.eval(atTrap(30)); await p.run(64); const slow = await now(), slowCops = await cops();
-  await p.eval(atTrap(40)); await p.run(1); const caught = await now();
+  await p.eval(atTrap(25)); await p.run(64); const slow = await now(), slowCops = await cops();
+  await p.eval(atTrap(40)); await p.run(8); const approaching = await now();
+  await p.run(56); const caught = await now();
   await p.run(64*3); const chaser = (await cops())[0];
 
   // busted: stopped with a police car just behind; not after 2.5 s, but after 3
@@ -461,10 +462,10 @@ async function chase(p) {
   const pursuit = await p.eval('(__watchers = [], __chase)');
   await p.press('m'); await p.eval(`document.querySelector('[data-mode=endless]').click()`);
   return [
-    { name: 'police: a speed trap waits on the shoulder, lets 108 km/h pass, and chases 144 km/h out into the lane',
+    { name: 'police: a speed trap waits on the shoulder, lets 90 km/h pass, and chases 144 km/h out into the lane only once passed',
       ok: parked.length === 1 && parked[0].parked && parked[0].d > 5.4 && parked[0].v === 0 && slow.stars === 0 && slowCops[0].parked
-          && caught.stars === 1 && !chaser.parked && chaser.v > 5 && Math.abs(chaser.d - 3.6) < .5,
-      detail: `${parked.length} trap at d ${parked[0]?.d.toFixed(1)}, slow pass ${slow.stars} stars, fast pass ${caught.stars}, then chaser at ${chaser?.v.toFixed(1)} m/s, d ${chaser?.d.toFixed(1)}` },
+          && approaching.stars === 0 && caught.stars === 1 && !chaser.parked && chaser.v > 5 && Math.abs(chaser.d - 3.6) < .5,
+      detail: `${parked.length} trap at d ${parked[0]?.d.toFixed(1)}, slow pass ${slow.stars} stars, fast approach ${approaching.stars}, fast pass ${caught.stars}, then chaser at ${chaser?.v.toFixed(1)} m/s, d ${chaser?.d.toFixed(1)}` },
     { name: 'chase: stopped beside a police car for 3 s is busted, and not sooner',
       ok: early.over === '' && early.bust > .7 && late.over === 'busted', detail: `after 2.5 s '${early.over}' (meter ${early.bust.toFixed(2)}), after 3.25 s '${late.over}'` },
     { name: 'chase: running into a police car counts as a hit, being rammed by one does not',
@@ -489,7 +490,10 @@ const CHASE_SECONDS = 15;
 
 export async function runChecks(p) {
   const results = [];
-  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, race, chase, leaderboard, settingsScreen]) results.push(...[await check(p)].flat());
+  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, race, chase, leaderboard, settingsScreen]) {
+    console.error(`... ${check.name}`);                      // progress, so a check that hangs names itself
+    results.push(...[await check(p)].flat());
+  }
   results.push({ name: 'no errors in the console', ok: p.errors.length === 0, detail: p.errors.length ? p.errors.slice(0, 3).join(' | ') : 'clean' });
   return results;
 }

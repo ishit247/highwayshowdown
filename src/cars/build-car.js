@@ -317,9 +317,9 @@ export function buildCar(sp, color, opt){
     bar = {red:new THREE.MeshBasicMaterial({color:0x3a0606}), blue:new THREE.MeshBasicMaterial({color:0x06103a})};
     const roofZ = (fa+ra)/2, roofTop = ch+rc/2+.005;                       // the middle of the roof curve, in the cabin's frame
     const base = new THREE.Mesh(box(W*.62,.05,.28), black); base.position.set(0, roofTop+.025, roofZ); cabG.add(base);
-    for (const sx of [-1,1]){ const m = new THREE.Mesh(box(W*.28,.08,.22), sx>0 ? bar.red : bar.blue); m.position.set(sx*W*.155, roofTop+.09, roofZ); cabG.add(m); }
+    for (const sx of [-1,1]){ const m = new THREE.Mesh(box(W*.28,.08,.22), sx>0 ? bar.red : bar.blue); m.position.set(sx*W*.155, roofTop+.09, roofZ); cabG.add(m); bar[sx>0 ? 'redLamp' : 'blueLamp'] = m; }
   }
 
-  Object.assign(g.userData, {hood, body, flames, ind:{L:indL,R:indR}, tail:lampR, reverseLamp:lampRev, bar, wheels, wr, wid:W, len:L, spin:0, baseColor:new THREE.Color(color)});
+  Object.assign(g.userData, {hood, body, flames, ind:{L:indL,R:indR}, head:lampW, tail:lampR, reverseLamp:lampRev, bar, wheels, wr, wid:W, len:L, spin:0, baseColor:new THREE.Color(color)});
   return g;
 }

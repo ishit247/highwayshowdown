@@ -43,10 +43,11 @@ function drawProgress(){
 
 // police, under the score: a speed trap ahead, or in a chase the wanted stars; in the middle, the busted or evading meter
 // and the escape once made
-const TRAP_AMBER = '#ffb300';
+const TRAP_AMBER = '#ffb300', KM_PER_MILE = 1.609344;
+const limitText = () => car.gauge.unit==='mph' ? Math.round(TRAP_LIMIT_KMH/KM_PER_MILE)+' mph' : TRAP_LIMIT_KMH+' km/h';   // in the unit the car's speedometer reads
 function drawPolice(){
   if (S.stars) drawWanted();
-  else { const ahead = trapAhead(); if (ahead){ hud.fillStyle = TRAP_AMBER; hud.font=`bold 15px ${FONT}`; hud.fillText(`POLICE AHEAD ${Math.round(ahead)} m · limit ${TRAP_LIMIT_KMH} km/h`, 18, 66); } }
+  else { const ahead = trapAhead(); if (ahead){ hud.fillStyle = TRAP_AMBER; hud.font=`bold 15px ${FONT}`; hud.fillText(`POLICE AHEAD ${Math.round(ahead)} m · limit ${limitText()}`, 18, 66); } }
   if (S.escapeNote>0 && !S.over){
     hud.globalAlpha = Math.min(1, S.escapeNote); hud.textAlign='center'; hud.fillStyle='#43d17a'; hud.font=`bold 30px ${FONT}`;
     hud.fillText(`EVADED  +${S.escapePay}`, innerWidth/2, innerHeight*.2-30); hud.textAlign='left'; hud.globalAlpha = 1;

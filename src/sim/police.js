@@ -26,11 +26,11 @@ const HEAT_PER_S = 1, HEAT_PER_HIT = 15;              // heat for each second ch
 const COP_PAINT = {sedan:0xf2f4f7, coupe:0x0f2350};   // white patrol sedans, dark blue interceptors
 const carOf = style => CARS.find(c => c.style === style);   // a police car drives like the playable car of its style (speed, pull, grip)
 // Speed traps: a patrol sedan parked on the right-hand shoulder, placed well ahead so it is there before it can be seen.
-export const TRAP_LIMIT_KMH = 130;                    // passing a trap faster than this starts a chase
+export const TRAP_LIMIT_KMH = 100;                   // passing a trap faster than this starts a chase
 const TRAP_FIRST = 600, TRAP_EVERY = 1200;            // metres from the start to the first trap, and between them: half the tunnel spacing, so every trap falls between tunnels
 const TRAP_AHEAD = 700;                               // metres ahead of the player a trap is parked
 const TRAP_D = 6.3;                                   // on the shoulder: between the edge line (5.4) and the guard rail (7.6)
-const TRAP_RADAR = 40;                                // metres either side of the trap within which it clocks the player
+const TRAP_RADAR = 15;                                // metres past the trap within which it clocks the player: only once the player has passed it
 const TRAP_GONE = 150;                                // metres behind the player a parked car is taken away
 const TRAP_WARN = 400;                                // metres ahead at which the HUD warns of a trap
 const COP_SPAWN_BEHIND = 220, COP_LOST = 450;         // metres behind the player a police car comes in, and gives up
@@ -147,7 +147,7 @@ export function updateChase(dt, live){
     const t = cops[i];
     if (!t.parked) continue;
     if (S.s-t.s > TRAP_GONE) removeCop(t);
-    else if (live && !S.stars && (t.hit || (Math.abs(t.s-S.s) < TRAP_RADAR && S.v*3.6 > TRAP_LIMIT_KMH))) startChase(t);
+    else if (live && !S.stars && (t.hit || (S.s >= t.s && S.s-t.s < TRAP_RADAR && S.v*3.6 > TRAP_LIMIT_KMH))) startChase(t);
   }
   if (!S.stars) return;
   if (live) S.chaseT += dt;

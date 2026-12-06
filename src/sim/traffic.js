@@ -39,7 +39,9 @@ export function addCop(sp, color, s, lane, v, pace, ram){
 export function removeCop(t){ feedback.trafficRemoved(t); traffic.splice(traffic.indexOf(t), 1); cops.splice(cops.indexOf(t), 1); }
 const COP_CLOSE = .25;      // m/s more per metre behind the player: far back it races in (220 m in about 13 s), near it eases to its ramming speed
 const COP_BLOCK = .85;      // ahead of the player it drives at this share of the player's speed, to block and be caught up
-const COP_LANE_RANGE = 80;  // metres from the player within which a police car moves into the player's lane
+const STEER_SLIP = .35;     // sideways speed of any traffic car as a share of its forward speed: about 19 degrees at most
+const SIDE_ACCEL = 4;       // m/s² in which that sideways speed builds and fades
+const COP_LANE_RANGE = 80; // metres from the player within which a police car moves into the player's lane
 // The speed a police car aims for: faster than the player while behind (more the further back), slower while ahead,
 // both capped by the curves ahead like a rival's (it uses all of its car's grip).
 function copPace(t){
@@ -136,7 +138,11 @@ export function updateTraffic(dt, live){
       if (dl && laneClear(t, LANES[t.lane+dl], near)){ t.lane += dl; t.lcT = 1; t.sig = dl; t.sigT = 2; }
     }
     const side = driven ? RIVAL_SIDE : 2.2;
-    const lvel = Math.max(-side, Math.min(side, (LANES[t.lane]-t.d)*2)); t.d += lvel*dt; t.psi = -Math.atan2(lvel, Math.max(5,t.v));
+    // sideways speed: no more than the car's forward speed lets it steer (none at a standstill), eased in and out so
+    // the car turns into a lane change and out of it, as a police car pulling off the shoulder does
+    const reach = Math.min(side, t.v*STEER_SLIP), want = Math.max(-reach, Math.min(reach, (LANES[t.lane]-t.d)*2));
+    t.lv = (t.lv || 0) + Math.max(-SIDE_ACCEL*dt, Math.min(SIDE_ACCEL*dt, want-(t.lv || 0)));
+    t.d += t.lv*dt; t.psi = -Math.atan2(t.lv, Math.max(1, t.v));
     t.s += t.v*dt;
     npcContact(t, live);
     if (driven) continue;
