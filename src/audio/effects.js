@@ -25,7 +25,7 @@ export function popSound(a){
   for (let i=0, n=a>1.5 ? P.tail : 1; i<n; i++) noiseBurst(t+.06+i*.045+Math.random()*.04,'bandpass',band(),1.4,Math.max(.08,.32-.05*i)*v,.025);   // crackle
 }
 // the notes (Hz) of each chime, played one after the other
-const CHIMES = {gate:[660,990], finish:[523,659,784,1047], timeup:[330,220], star:[880,880,1175], busted:[392,330,262,196]}, NOTE_GAP = .12;
+const CHIMES = {gate:[660,990], finish:[523,659,784,1047], timeup:[330,220], star:[880,880,1175], close:[1175,1568], busted:[392,330,262,196]}, NOTE_GAP = .12;
 export function chime(name){
   if(!AU.ctx) return; const ctx=AU.ctx;
   CHIMES[name].forEach((f,i)=>{

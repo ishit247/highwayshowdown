@@ -29,10 +29,11 @@
   .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#29b6f6,#66ffcc)}
   .lbl{font-size:10px;color:#7f90a8;margin-top:4px}
   #modes{margin-top:16px;text-align:center}
-  #goal{margin:8px 0 0;font-size:13px;color:#9fb0c8;text-align:center}
+  #goal{margin:8px 0 0;max-width:900px;font-size:13px;color:#9fb0c8;text-align:center}
   #best{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 22px;justify-content:center;font-size:13px;color:#9fb0c8}
   #best b{color:#ffb300}
   #best span{color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
+  #coins{margin:10px 0 0;font-size:14px;font-weight:700;color:#ffd24a}
   #go{margin-top:14px;padding:12px 34px;font-size:18px;font-weight:700;border:0;border-radius:8px;background:#ffb300;color:#111;cursor:pointer}
   #go:hover{background:#ffc83d}
   #settings{margin-top:16px;display:flex;gap:28px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:14px;color:#cfe0ff}
@@ -56,6 +57,7 @@
   <div id="modes"></div>
   <p id="goal"></p>
   <ol id="best" aria-label="Best result of each car in this mode"></ol>
+  <p id="coins"></p>
   <button id="go">START ENGINE ▶</button>
   <div id="settings">
     <label>Volume <input type="range" id="volume" min="0" max="100" step="5" aria-label="Volume"> <output id="volumeOut"></output></label>

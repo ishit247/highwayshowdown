@@ -4,6 +4,7 @@
 import { S, car } from './state.js';
 import { CARS } from './cars/specs.js';
 import { MODES } from './sim/modes.js';
+import { addCoins } from './wallet.js';
 
 const KEY = 'highway-dash:v1:scores';
 
@@ -26,9 +27,15 @@ export const bestOf = (mode, c) => best[mode][c.style];    // undefined until th
 export const ranking = mode => CARS.filter(c => bestOf(mode, c) !== undefined)
   .sort((a, b) => better(mode, bestOf(mode, a), bestOf(mode, b)) ? -1 : 1);
 
-// Called when a run ends and when the player leaves one. An endless run counts whenever it stops; a timed one only if finished.
+const COIN_POINTS = 100;                                   // endless score per coin
+
+// Called when a run ends and when the player leaves one; it takes each run once. An endless run counts whenever it
+// stops, and pays its coins into the wallet; a timed one counts only if finished.
 export function recordRun() {
+  if (S.recorded) return;
+  S.recorded = true;
   const timed = MODES[S.mode].gates > 0;
+  if (!timed){ S.coins = Math.floor(S.score/COIN_POINTS); if (S.coins) addCoins(S.coins); }
   if (timed ? S.over !== 'finished' : S.score === 0) return;
   const result = timed ? S.raceT : S.score, old = bestOf(S.mode, car);
   if (old !== undefined && !better(S.mode, result, old)) return;

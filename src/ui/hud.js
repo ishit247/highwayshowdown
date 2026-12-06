@@ -3,6 +3,7 @@
 import { S, car } from '../state.js';
 import { MODES, gateS, legTime, timeLeft, place } from '../sim/modes.js';
 import { evadeLeft, trapAhead, TRAP_LIMIT_KMH } from '../sim/police.js';
+import { CLOSE_NOTE_TIME } from '../sim/scoring.js';
 import { bestOf, clock, resultLabel } from '../scores.js';
 import { drawCockpit } from './dashboard.js';
 import { drawGauge } from './gauges.js';
@@ -20,11 +21,12 @@ const hud = hudc.getContext('2d');
 const km = m => (m/1000).toFixed(2)+' km';
 
 const LOW_TIME = 5;                                          // seconds left at which the clock turns red
+const MULT_GOLD = '#ffd24a';
 // top left: what this mode is about, large, and the details under it
 function drawProgress(){
   const m = MODES[S.mode];
   let head, detail, low = false;
-  if (!m.gates){ head = 'Score '+S.score; detail = km(S.dist)+' · overtakes '+S.overtakes+(S.copHits ? ' · police hit '+S.copHits : ''); }
+  if (!m.gates){ head = 'Score '+S.score; detail = km(S.dist)+' · overtakes '+S.overtakes+(S.closePasses ? ' · close passes '+S.closePasses : '')+(S.copHits ? ' · police hit '+S.copHits : ''); }
   else {
     const next = Math.min(S.gate+1, m.gates), ahead = km(Math.max(0, gateS(next)-S.s));
     if (m.rivals){ head = `Position ${place()} of ${m.rivals+1}`; detail = clock(S.raceT)+' · finish in '+ahead; }
@@ -33,8 +35,13 @@ function drawProgress(){
   }
   hud.textBaseline='top'; hud.textAlign='left'; hud.fillStyle = low ? '#ff5a46' : '#fff'; hud.shadowColor='rgba(0,0,0,.7)'; hud.shadowBlur=4;
   hud.font=`bold 22px ${FONT}`; hud.fillText(head, 18, 14);
+  if (!m.gates && S.mult>1){ hud.fillStyle=MULT_GOLD; hud.fillText('×'+S.mult, 18+hud.measureText(head).width+10, 14); }
   hud.font=`14px ${FONT}`; hud.fillStyle='#dfe8f5'; hud.fillText(detail+' · '+car.name, 18, 42);
   if (m.police) drawPolice();
+  if (S.closeNote>0 && !S.over){                             // centred, under where the police meters show
+    hud.globalAlpha = Math.min(1, S.closeNote/CLOSE_NOTE_TIME*2); hud.textAlign='center'; hud.fillStyle='#6fe3ff'; hud.font=`bold 24px ${FONT}`;
+    hud.fillText(`CLOSE PASS  +${S.closePay}  ·  ×${S.mult}`, innerWidth/2, innerHeight*.2+30); hud.textAlign='left'; hud.globalAlpha = 1;
+  }
   if (S.gateNote>0){                                         // under the clock it adds to, clear of the gantry overhead
     hud.globalAlpha = Math.min(1,S.gateNote); hud.fillStyle='#7dffb0'; hud.font=`bold 22px ${FONT}`;
     hud.fillText(`Checkpoint ${S.gate}  +${legTime().toFixed(1)} s`, 18, 66); hud.globalAlpha = 1;
@@ -83,7 +90,7 @@ function ending(){
 }
 function resultText(){
   const m = MODES[S.mode];
-  if (!m.gates) return 'Score '+S.score+'  ·  '+km(S.dist)+(S.over==='busted' || S.over==='evaded' ? '  ·  '+S.stars+(S.stars===1 ? ' star' : ' stars') : '');
+  if (!m.gates) return 'Score '+S.score+'  ·  '+km(S.dist)+(S.over==='busted' || S.over==='evaded' ? '  ·  '+S.stars+(S.stars===1 ? ' star' : ' stars') : '')+'  ·  +'+S.coins+(S.coins===1 ? ' coin' : ' coins');
   if (S.over==='finished') return (m.rivals ? `${PLACES[S.place]} of ${m.rivals+1}  ·  ` : '')+`${clock(S.raceT)}  ·  average ${Math.round(m.gates*m.spacing/S.raceT*3.6)} km/h`;
   return m.limited ? `${S.gate} of ${m.gates} checkpoints` : km(gateS(m.gates)-S.s)+' short of the finish';
 }

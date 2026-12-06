@@ -85,6 +85,7 @@ src/
   world/scenery.js       mountains, clouds, bushes, rocks, buildings (instanced, recycled by index with hash()), bridges and tunnels at fixed spacing; visual only
   world/gates.js         the checkpoint and finish gantries (two, reused: the last gate passed and the next one)
   sim/step.js            one simulation step: drive -> gearbox -> traffic -> police -> mode -> score -> damage smoke
+  sim/scoring.js         the score: overtakes and close passes (watchPass, called per traffic car), the clean-driving multiplier, points per frame
   sim/police.js          Endless only: speed traps on the shoulder, the wanted level (stars), police cars and helicopters per star, busted and evading
   sim/modes.js           MODES (endless, time trial, checkpoint race, race): gates, race clock, the player's place, and how a run ends (S.over)
   sim/driving.js         pedals and steering from keys, speed, rail clamp, indicator self-cancel
@@ -107,7 +108,8 @@ src/
   audio/engine-sound.js  the audio context and the continuous sounds;  audio/effects.js  one-shot sounds
   input/keys.js          keydown/keyup/mouse -> keys and toggles in S
   settings.js            remembered choices (car, game mode, gearbox mode, camera, volume, quality) in browser storage, key highway-dash:v1:settings
-  scores.js              the local leaderboard: best result per mode and car in browser storage, key highway-dash:v1:scores; recordRun is called when a run ends or is left
+  scores.js              the local leaderboard: best result per mode and car in browser storage, key highway-dash:v1:scores; recordRun is called when a run ends or is left, takes each run once, and pays an endless run's coins
+  wallet.js              the coin balance in browser storage, key highway-dash:v1:coins
 tests/                   scripted headless checks (see section 8)
 ```
 Differences from the plan that preceded the split, and why:

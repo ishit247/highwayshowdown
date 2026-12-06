@@ -193,8 +193,11 @@ async function dents(p) {
            ok: none(slow.before) && none(restart) && slow.other && fast.other && slow.after.deep > .02 && fast.after.deep > slow.after.deep*1.5 && fast.after.deep < .45 && rail.worn > .2,
            detail: `slow ${f(slow.after)}, fast ${f(fast.after)}, rail ${f(rail)}, restart ${f(restart)}` };
 }
-// Health is topped up every frame so the run never ends.
+// Health is topped up every frame so the run never ends. In the time trial: Endless sets off police chases, which
+// this check is not about and which slow it down a lot. Leaves the menu on endless.
 async function contacts(p) {
+  if (await p.eval('document.getElementById("menu").style.display === "none"')) await p.press('m');
+  await p.eval(`document.querySelector('[data-mode=trial]').click()`);
   await start(p, SPORTS_COUPE, 7);
   await p.eval(`(() => {
     const R = window.__contacts = { npcHits: 0, railHits: 0, npc: -1e9, rail: -1e9, npcPairs: 0, frames: 0, chase: true };
@@ -231,6 +234,7 @@ async function contacts(p) {
   for (const k of ['d', 'a', 'd', 'a', 'd', 'a']) { await p.down(k); await p.run(128); await p.up(k); }   // 12 s rail to rail
   await p.up('w');
   const R = await p.eval('__watchers = [], __contacts');
+  await p.press('m'); await p.eval(`document.querySelector('[data-mode=endless]').click()`);
   return [
     { name: 'player never overlaps an NPC car', ok: R.npc <= 1e-9 && R.npcHits >= 10, detail: `closest ${R.npc.toFixed(3)} m (negative = gap) over ${R.npcHits} NPC hits, ${R.frames} frames` },
     { name: 'player never ends up past the rail', ok: R.rail <= 1e-9 && R.railHits >= 3, detail: `max overshoot ${R.rail.toFixed(3)} m, ${R.railHits} rail hits` },
@@ -488,9 +492,62 @@ async function chase(p) {
 }
 const CHASE_SECONDS = 15;
 
+// Close passes, the clean-driving multiplier and coins. Each scene holds the player's speed and line every frame and
+// keeps the other traffic far ahead, so only the car under test can be passed or hit. Leaves the menu on endless.
+async function scoring(p) {
+  const now = () => S(p, '({ score: S.score, mult: S.mult, close: S.closePasses, overtakes: S.overtakes, over: S.over, coins: S.coins, health: S.health })');
+  const wallet = () => p.eval(`JSON.parse(localStorage.getItem('highway-dash:v1:coins')) ?? 0`);
+  const hold = (v, d, test = '') => p.eval(`__watchers = [() => { const S = __g.S; S.v = ${v}; S.d = ${d}; S.psi = 0;
+    for (const o of __g.traffic) if (o !== window.__t) o.s = Math.max(o.s, S.s + 300); ${test} }]`);
+  // one traffic car 30 m ahead at 10 m/s in the right lane; the player at v m/s with `gap` metres of air beside it
+  const pass = async (gap, v) => {
+    await pickRun(p, 'endless', SPORTS_COUPE); await p.run(1);
+    await p.eval(`(() => { const S = __g.S, t = window.__t = __g.traffic.find(o => !o.cop); t.s = S.s + 30; t.d = 3.6; t.lane = 2; t.v = 10; })()`);
+    const d = await p.eval(`3.6 - (__g.car.wid + __t.sp.wid)/2 - ${gap}`);
+    await hold(v, d, 'window.__t.v = 10; window.__t.d = 3.6;');
+    await p.run(64*5); await p.eval('__watchers = []; window.__t = null');
+    return now();
+  };
+  const close = await pass(.5, 25), wide = await pass(1.5, 25), slow = await pass(.5, 18);
+
+  // 20 s on the move without a hit raises the multiplier; points earned then count double; a rail scrape resets it
+  await pickRun(p, 'endless', SPORTS_COUPE); await hold(25, 0);
+  await p.run(64*19); const early = await now();
+  await p.run(64*2); await p.eval('__watchers = []; __g.S.v = 0'); await p.run(1); const clean = await now();
+  await p.eval('__g.S.dist += 1000'); await p.run(1); const doubled = await now();
+  await p.eval('(S => { S.d = 99; S.v = 1; })(__g.S)'); await p.run(1); const scraped = await now();
+  await p.press('m');                                                    // this run pays its coins before the wallet is read
+
+  // coins: leaving an endless run pays score/100 once; a wreck pays once, not again on restart; junk in storage gives none
+  const before = await wallet();
+  await pickRun(p, 'endless', SPORTS_COUPE);
+  await p.eval('__g.S.dist = 1e5'); await p.run(1); const left = await now();
+  await p.press('m'); const afterLeave = await wallet(), menuText = await p.eval('document.getElementById("coins").textContent');
+  await pickRun(p, 'endless', SPORTS_COUPE);
+  await p.eval('(S => { S.dist = 5e4; S.health = 1; S.d = 99; S.v = 30; S.psi = .4; })(__g.S)'); await p.run(2); const wreck = await now();
+  const afterWreck = await wallet(); await p.press('r'); const afterRestart = await wallet();
+  const junk = await p.eval(`(async () => {
+    const key = 'highway-dash:v1:coins', good = localStorage.getItem(key), got = [];
+    for (const [i, text] of ['{oops', '"12"', '-5', '3.5'].entries()) { localStorage.setItem(key, text); got.push((await import('/src/wallet.js?junk' + i)).coins()); }
+    localStorage.setItem(key, good); return got.join('');
+  })()`);
+  await p.press('m');
+  return [
+    { name: 'close pass: under 1 m beside a car above 80 km/h counts and raises the multiplier; 1.5 m or 65 km/h is a plain overtake',
+      ok: close.overtakes === 1 && close.close === 1 && close.mult === 2 && wide.overtakes === 1 && wide.close === 0 && wide.mult === 1 && slow.overtakes === 1 && slow.close === 0,
+      detail: `close ${close.close} (×${close.mult}), wide ${wide.close} (×${wide.mult}), slow ${slow.close}; overtakes ${close.overtakes}/${wide.overtakes}/${slow.overtakes}` },
+    { name: 'multiplier: ×2 after 20 s without a hit, not before; points then count double; a rail scrape resets it',
+      ok: early.mult === 1 && clean.mult === 2 && doubled.score - clean.score === 200 && scraped.mult === 1,
+      detail: `at 19 s ×${early.mult}, at 21 s ×${clean.mult}, 100 points paid ${doubled.score - clean.score}, after the rail ×${scraped.mult}` },
+    { name: 'coins: an endless run pays score/100 once, into storage and the menu; junk in storage gives none',
+      ok: left.score === 10000 && afterLeave - before === 100 && menuText === 'Coins: '+afterLeave && wreck.over === 'wrecked' && afterWreck - afterLeave === wreck.coins && wreck.coins > 0 && afterRestart === afterWreck && junk === '0000',
+      detail: `left with ${left.score} -> +${afterLeave - before}, menu '${menuText}', wreck '${wreck.over}' +${afterWreck - afterLeave} (${wreck.coins}), after R +${afterRestart - afterWreck}, junk ${junk}` },
+  ];
+}
+
 export async function runChecks(p) {
   const results = [];
-  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, race, chase, leaderboard, settingsScreen]) {
+  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, race, chase, scoring, leaderboard, settingsScreen]) {
     console.error(`... ${check.name}`);                      // progress, so a check that hangs names itself
     results.push(...[await check(p)].flat());
   }

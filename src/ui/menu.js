@@ -2,6 +2,7 @@
 import { CARS } from '../cars/specs.js';
 import { MODES } from '../sim/modes.js';
 import { bestOf, ranking, resultLabel } from '../scores.js';
+import { coins } from '../wallet.js';
 
 const menu = document.getElementById('menu'), cardsEl = document.getElementById('cards');
 import { settings, saveSettings } from '../settings.js';
@@ -51,5 +52,8 @@ showVolume(); showQuality();
 
 export function select(i){ sel = (i+CARS.length)%CARS.length; settings.car = sel; saveSettings(); buildMenu(); }   // wraps round at both ends
 export const menuOpen = () => menu.style.display!=='none';
-export function showMenu(){ showBest(); menu.style.display='flex'; }
+const coinsEl = document.getElementById('coins');
+function showCoins(){ coinsEl.textContent = 'Coins: '+coins(); }
+showCoins();
+export function showMenu(){ showBest(); showCoins(); menu.style.display='flex'; }
 export function hideMenu(){ menu.style.display='none'; }

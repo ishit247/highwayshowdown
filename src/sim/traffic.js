@@ -8,8 +8,9 @@ import { LANES } from '../config.js';
 import { STYLES } from '../cars/specs.js';
 import { kappa } from '../world/road.js';
 import { WET_GRIP_LOSS } from './driving.js';
-import { npcContact, contactLength } from './collisions.js';
+import { npcContact } from './collisions.js';
 import { feedback } from './feedback.js';
+import { watchPass } from './scoring.js';
 
 export const traffic = [];                           // every NPC car, rivals included
 export const rivals = [];                            // the rivals, also in traffic
@@ -23,7 +24,7 @@ function spawnTraffic(){
   const names = Object.keys(STYLES), st = STYLES[names[Math.floor(Math.random()*names.length)]];
   const color = TCOL[Math.floor(Math.random()*TCOL.length)];
   const v0 = 15+Math.random()*15;
-  const t = {sp:st, color, s, d:lane, lane:li, v:v0, v0, psi:0, lcT:0, sig:0, sigT:0, cool:0, passed:false, hit:false};
+  const t = {sp:st, color, s, d:lane, lane:li, v:v0, v0, psi:0, lcT:0, sig:0, sigT:0, cool:0, passed:false, hit:false, gap:Infinity};   // gap: see sim/scoring.js
   traffic.push(t); feedback.trafficAdded(t);
 }
 export function clearTraffic(){ traffic.forEach(t=>feedback.trafficRemoved(t)); traffic.length=0; rivals.length=0; cops.length=0; }
@@ -146,7 +147,7 @@ export function updateTraffic(dt, live){
     t.s += t.v*dt;
     npcContact(t, live);
     if (driven) continue;
-    if (!t.passed && t.s < S.s-contactLength(t)){ t.passed=true; if(!t.hit) S.overtakes++; }
+    watchPass(t);
     if (t.s < S.s-140 || t.s > S.s+1200){ feedback.trafficRemoved(t); traffic.splice(i,1); }
   }
 }
