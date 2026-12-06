@@ -25,6 +25,10 @@ export function trackAt(s){
 export const hash = n => { const x=Math.sin(n*12.9898)*43758.5453; return x-Math.floor(x); };   // repeatable "random" 0..1 per number, so scenery stays where it was
 export const slopeAt =s => (elev(s+6)-elev(Math.max(0,s-6)))/12;
 
+// Tunnels sit at fixed places along the road: drawn by world/scenery.js, and they hide the player from a police helicopter.
+export const TUNNEL_SP = 2400, TUNNEL_OFF = 900, TUNNEL_LEN = 600;
+export function inTunnel(s, margin = 0){ return s >= TUNNEL_OFF - margin && (s - TUNNEL_OFF + margin) % TUNNEL_SP < TUNNEL_LEN + 2*margin; }
+
 // put an object at road coordinates (s along, d sideways, psi heading relative to the road)
 export function placeOn(mesh, s, d, psi){
   const p = trackAt(s), rx=-Math.cos(p.H), rz=Math.sin(p.H);

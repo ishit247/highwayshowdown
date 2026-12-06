@@ -8,6 +8,7 @@ import { AU } from './audio/engine-sound.js';
 import { popSound, crashSound, chime } from './audio/effects.js';
 import { feedback } from './sim/feedback.js';
 import { step } from './sim/step.js';
+import { recordRun } from './scores.js';
 import { listenForInput } from './input/keys.js';
 import { S, car, look } from './state.js';
 
@@ -18,7 +19,7 @@ rebuildPlayer();                                          // idle scene behind t
 let last = performance.now();
 function loop(now){
   const dt = Math.min(.05,(now-last)/1000); last = now;
-  if (S.started) step(dt);
+  if (S.started){ const going = !S.over; step(dt); if (going && S.over) recordRun(); }
   else { S.s += 18*dt; S.needle=0; S.rpm=900; }           // slow cruise behind menu
   if (!look.drag){ const k = Math.exp(-dt*4); look.yaw*=k; look.pitch*=k; }
   AU.update(S,car,dt); updateSignals(dt);

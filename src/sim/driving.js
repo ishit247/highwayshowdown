@@ -8,7 +8,7 @@ import { crash } from './collisions.js';
 import { feedback } from './feedback.js';
 
 const REV_MAX = 6, REV_ENGAGE_V = .3;       // reverse top speed (m/s); below this speed the pedals may switch direction
-const WET_GRIP_LOSS = .3;                   // share of braking and cornering grip lost in full rain (S.rain = 1)
+export const WET_GRIP_LOSS = .3;                 // share of braking and cornering grip lost in full rain (S.rain = 1)
 
 const BRAKE_SKID = .5, BRAKE_SKID_V = 12;   // hard braking above this speed (m/s) drags the tyres a little
 const SPIN_SKID = .85, SPIN_ACCEL = 6;      // cars this strong (m/s²) spin their rear wheels when pulling away in first gear

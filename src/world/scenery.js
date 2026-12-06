@@ -4,7 +4,7 @@
 import * as THREE from '../three.js';
 import { scene } from '../render/scene.js';
 import { BARRIER } from '../config.js';
-import { trackAt, slopeAt, hash } from './road.js';
+import { trackAt, slopeAt, hash, inTunnel, TUNNEL_SP, TUNNEL_OFF, TUNNEL_LEN } from './road.js';
 import { S } from '../state.js';
 
 const dummy = new THREE.Object3D(), tint = new THREE.Color();
@@ -21,10 +21,9 @@ function roadPoint(s, d, out){ const p = trackAt(s); out.set(p.x - Math.cos(p.H)
 
 /* ---- bridges and tunnels: fixed places along the road ---- */
 const BRIDGE_SP = 1000, BRIDGE_OFF = 300, BRIDGE_POOL = 3, BRIDGE_DECK_M = 6.8, BRIDGE_LEN_M = 9;
-const TUNNEL_SP = 2400, TUNNEL_OFF = 900, TUNNEL_LEN = 600, SEG_LEN_M = 8, TUNNEL_SEGS = TUNNEL_LEN / SEG_LEN_M, TUNNEL_R = 9.5;
+const SEG_LEN_M = 8, TUNNEL_SEGS = TUNNEL_LEN / SEG_LEN_M, TUNNEL_R = 9.5;
 const tunnelStart = t => TUNNEL_OFF + t*TUNNEL_SP;
 const bridgeS = b => BRIDGE_OFF + b*BRIDGE_SP;
-export function inTunnel(s, margin = 0){ return s >= TUNNEL_OFF - margin && (s - TUNNEL_OFF + margin) % TUNNEL_SP < TUNNEL_LEN + 2*margin; }
 const bridgeAt = b => b >= 0 && !inTunnel(bridgeS(b), BRIDGE_LEN_M);
 // True where a tree, lamp, bush or rock would poke through a bridge or a tunnel roof.
 export function nearStructure(s){

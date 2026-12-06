@@ -311,6 +311,15 @@ export function buildCar(sp, color, opt){
     }
   }
 
-  Object.assign(g.userData, {hood, body, flames, ind:{L:indL,R:indR}, tail:lampR, reverseLamp:lampRev, wheels, wr, wid:W, len:L, spin:0, baseColor:new THREE.Color(color)});
+  /* ---- police light bar across the roof: red half on the left, blue on the right, flashed by render/frame.js ---- */
+  let bar = null;
+  if (opt.police){
+    bar = {red:new THREE.MeshBasicMaterial({color:0x3a0606}), blue:new THREE.MeshBasicMaterial({color:0x06103a})};
+    const roofZ = (fa+ra)/2, roofTop = ch+rc/2+.005;                       // the middle of the roof curve, in the cabin's frame
+    const base = new THREE.Mesh(box(W*.62,.05,.28), black); base.position.set(0, roofTop+.025, roofZ); cabG.add(base);
+    for (const sx of [-1,1]){ const m = new THREE.Mesh(box(W*.28,.08,.22), sx>0 ? bar.red : bar.blue); m.position.set(sx*W*.155, roofTop+.09, roofZ); cabG.add(m); }
+  }
+
+  Object.assign(g.userData, {hood, body, flames, ind:{L:indL,R:indR}, tail:lampR, reverseLamp:lampRev, bar, wheels, wr, wid:W, len:L, spin:0, baseColor:new THREE.Color(color)});
   return g;
 }

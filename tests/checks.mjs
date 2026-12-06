@@ -268,29 +268,35 @@ async function settingsScreen(p) {
            ok: out.vol === 0.4 && out.q === 'low' && out.low === 1 && out.high >= 1 && out.keys, detail: JSON.stringify(out) };
 }
 
-// Game modes: the car is put just before a gate, then drives over it. Leaves the menu on endless, as it found it.
+// starts a run in a given mode
+async function pickRun(p, mode, car) {
+  if (await p.eval('document.getElementById("menu").style.display === "none"')) await p.press('m');
+  await p.eval(`document.querySelector('[data-mode=${mode}]').click()`);
+  await start(p, car);
+}
+// puts the car just before a gate and drives it over
+async function toGate(p, s) {
+  await p.eval(`(S => { S.s = ${s - 5}; S.d = 0; S.psi = 0; S.v = 30; S.health = 100; for (const t of __g.traffic) t.s = S.s - 100; })(__g.S)`);
+  await p.run(16);
+}
+
+// Game modes. Leaves the menu on endless, as it found it.
 async function modes(p) {
-  const pick = async (mode, car) => {
-    if (await p.eval('document.getElementById("menu").style.display === "none"')) await p.press('m');
-    await p.eval(`document.querySelector('[data-mode=${mode}]').click()`);
-    await start(p, car);
-  };
-  const toGate = async s => { await p.eval(`(S => { S.s = ${s - 5}; S.d = 0; S.psi = 0; S.v = 30; S.health = 100; for (const t of __g.traffic) t.s = S.s - 100; })(__g.S)`); await p.run(16); };
   const now = () => S(p, '({ over: S.over, gate: S.gate, t: S.raceT, s: S.s, v: S.v })');
 
-  await pick('trial', SPORTS_COUPE);
+  await pickRun(p, 'trial', SPORTS_COUPE);
   await p.run(64); const waiting = await now();                          // the clock waits for the car to pull away
   await p.down('w'); await p.run(64); await p.up('w'); const running = await now();
-  await toGate(5030); const done = await now();
+  await toGate(p, 5030); const done = await now();
   await p.run(64); const after = await now();                            // and stops at the finish
 
-  await pick('checkpoint', COMPACT_HATCH);
+  await pickRun(p, 'checkpoint', COMPACT_HATCH);
   await p.down('w'); await p.run(64); await p.up('w');
-  const gates = []; for (let k = 1; k <= 8; k++) { await toGate(30 + 800*k); gates.push(await now()); }
+  const gates = []; for (let k = 1; k <= 8; k++) { await toGate(p, 30 + 800*k); gates.push(await now()); }
   await p.press('r'); const again = await now();
   await p.down('w'); await p.run(64); await p.up('w'); await p.run(64*50); const late = await now();   // rolls to a stop: the first leg's time runs out
 
-  await pick('endless', SPORTS_COUPE); await toGate(6430); const endless = await now();
+  await pickRun(p, 'endless', SPORTS_COUPE); await toGate(p, 6430); const endless = await now();
   await p.press('m');
   return [
     { name: 'time trial: the clock starts on pulling away and stops at 5 km',
@@ -303,9 +309,187 @@ async function modes(p) {
   ];
 }
 
+// The leaderboard: only a better result replaces the best one, and only finished timed runs count.
+async function leaderboard(p) {
+  const stored = (mode, style) => p.eval(`JSON.parse(localStorage.getItem('highway-dash:v1:scores') || '{}').${mode}?.${style} ?? null`);
+  const menuRow = () => p.eval('document.getElementById("best").textContent');
+  const finishTrial = async t => {
+    await pickRun(p, 'trial', MUSCLE_GT);
+    await p.eval(`__g.S.raceT = ${t}`); await toGate(p, 5030);
+    return { over: await S(p, 'S.over'), newBest: await S(p, 'S.newBest'), best: Math.floor(await stored('trial', 'muscle')) };
+  };
+  await pickRun(p, 'trial', MUSCLE_GT);
+  await p.down('w'); await p.run(64); await p.up('w'); await p.press('m');
+  const unfinished = await stored('trial', 'muscle');
+  const runs = [await finishTrial(100), await finishTrial(200), await finishTrial(90)];
+  await p.press('m'); const trialRow = await menuRow();
+
+  await pickRun(p, 'endless', MUSCLE_GT);
+  await p.eval('__g.S.dist = 1e6'); await p.run(1);
+  await p.press('m'); const left = await stored('endless', 'muscle'), endlessRow = await menuRow();   // leaving an endless run keeps its score
+  await pickRun(p, 'endless', MUSCLE_GT);
+  await p.eval('__g.S.over = "wrecked"; __g.S.dist = 9e6'); await p.run(2);
+  const afterWreck = await S(p, 'S.score'); await p.press('m');
+
+  // a second copy of the module reads storage as a new visit would; then the same with junk in storage
+  const visit = await p.eval(`(async () => {
+    const key = 'highway-dash:v1:scores', good = localStorage.getItem(key), muscle = { style: 'muscle' };
+    const back = (await import('/src/scores.js?visit')).bestOf('endless', muscle);
+    const junk = [];
+    for (const [i, text] of ['{oops', 'null', '{"endless":{"muscle":"9"},"trial":5}'].entries()) {
+      localStorage.setItem(key, text); junk.push((await import('/src/scores.js?junk' + i)).ranking('endless').length);
+    }
+    localStorage.setItem(key, good);
+    return { back, junk: junk.join('') };
+  })()`);
+  return [
+    { name: 'leaderboard: a time trial counts only when finished, and only a faster time replaces the best',
+      ok: unfinished === null && runs.every(r => r.over === 'finished') && runs.map(r => r.best).join() === '100,100,90' && runs.map(r => r.newBest).join() === 'true,false,true' && trialRow.includes('Muscle GT 1:30.'),
+      detail: `unfinished ${unfinished}, bests ${runs.map(r => r.best).join()}, menu '${trialRow}'` },
+    { name: 'leaderboard: leaving an endless run keeps its score, and a wreck stops scoring',
+      ok: left === 100000 && endlessRow.startsWith('1 Muscle GT 100000') && afterWreck < 100, detail: `stored ${left}, after a wreck ${afterWreck}, menu '${endlessRow}'` },
+    { name: 'leaderboard: survives a new visit, and junk in storage gives an empty one', ok: visit.back === 100000 && visit.junk === '000', detail: JSON.stringify(visit) },
+  ];
+}
+
+// Race against AI rivals. Leaves the menu on endless, as it found it.
+async function race(p) {
+  const rivals = () => p.eval('__g.rivals.map(t => ({ s: t.s, v: t.v, fin: t.finishT }))');
+  const place = () => p.eval(`import('/src/sim/modes.js').then(m => m.place())`);
+
+  await pickRun(p, 'race', SPORTS_COUPE);
+  await p.run(64); const grid = await rivals(), gridS = await S(p, 'S.s'), gridPlace = await place();   // they wait for the player
+  await p.down('w'); await p.run(64); await p.up('w'); const launched = await rivals();
+
+  // the player crosses the line just after one rival has finished, with the other two behind
+  await p.eval(`(S => { const R = __g.rivals; S.s = 5020; S.d = 0; S.psi = 0; S.v = 30; S.health = 100;
+    for (const t of __g.traffic) t.s = S.s - 100;
+    R[0].s = 5035; R[1].s = 4900; R[2].s = 4890; })(__g.S)`);
+  await p.run(32); const end = await S(p, '({ over: S.over, place: S.place })');
+
+  // rivals race through traffic: the player shadows the last of them on the hard shoulder, where nothing can touch it
+  await pickRun(p, 'race', SPORTS_COUPE);
+  await p.down('w'); await p.run(8); await p.up('w');
+  await p.eval(`(() => { const R = window.__race = { pairs: 0, passes: 0 }, behind = new Map();   // traffic car -> which rivals are behind it
+    __watchers = [() => { const S = __g.S, T = __g.traffic, Rv = __g.rivals;
+      S.s = Math.min(...Rv.map(t => t.s)) - 30; S.d = 5.9; S.v = 0; S.psi = 0; S.health = 100;
+      for (const o of T) { if (o.rival) continue; const now = Rv.map(r => r.s < o.s), was = behind.get(o);
+        if (was) R.passes += was.filter((b, i) => b && !now[i]).length; behind.set(o, now); }
+      for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j];
+        if (Math.abs(a.s - b.s) < (a.sp.len + b.sp.len) / 2 && Math.abs(a.d - b.d) < (a.sp.wid + b.sp.wid) / 2 * .9) R.pairs++; }
+    }]; })()`);
+  await p.run(64*RACE_SECONDS);
+  const field = await p.eval(`(__watchers = [], __race)`);
+  await p.press('m'); await p.eval(`document.querySelector('[data-mode=endless]').click()`);
+  return [
+    { name: 'race: three rivals wait on the grid ahead of the player, who is 4th, and pull away with it',
+      ok: grid.length === 3 && grid.every(t => t.v === 0 && t.s > gridS) && gridPlace === 4 && launched.every(t => t.v > 3),
+      detail: `${grid.length} rivals, speeds ${grid.map(t => t.v).join('/')} then ${launched.map(t => t.v.toFixed(1)).join('/')} m/s, place ${gridPlace}` },
+    { name: 'race: crossing the line after one rival ends the race in 2nd place',
+      ok: end.over === 'finished' && end.place === 2, detail: `'${end.over}', place ${end.place}` },
+    { name: `race: rivals overtake traffic (at least ${RACE_MIN_PASSES} passes in ${RACE_SECONDS} s) and never overlap another car`,
+      ok: field.passes >= RACE_MIN_PASSES && field.pairs === 0,
+      detail: `${field.passes} passes, ${field.pairs} frames with an overlap` },
+  ];
+}
+const RACE_SECONDS = 60, RACE_MIN_PASSES = 10;
+
+// Police in Endless: speed traps and the chase they start. Leaves the menu on endless, as it found it.
+async function chase(p) {
+  const now = () => S(p, '({ s: S.s, v: S.v, stars: S.stars, over: S.over, hits: S.copHits, bust: S.bust, evade: S.evade, spotted: S.spotted, t: S.chaseT, score: S.score, note: S.escapeNote })');
+  const cops = () => p.eval('__g.cops.map(t => ({ s: t.s, d: t.d, v: t.v, kind: t.sp.kind, hit: t.hit, parked: t.parked }))');
+  const helis = () => p.eval('__g.helis.map(h => ({ s: h.s, sight: h.sight }))');
+  const pullAway = async () => { await p.down('w'); await p.run(16); await p.up('w'); };
+  const clearRoad = 'for (const o of __g.traffic) if (!o.cop) o.s = S.s + 600;';
+  const atTrap = (v) => `(S => { ${clearRoad} const c = __g.cops.find(t => t.parked); S.s = c.s - 20; S.d = 0; S.psi = 0; S.v = ${v}; })(__g.S)`;
+  const newRun = async () => { await pickRun(p, 'endless', SPORTS_COUPE); await pullAway(); await p.eval('__g.S.s = 400'); await p.run(1); };   // the first trap is parked by now
+  const goChase = async () => { await newRun(); await p.eval(atTrap(40)); await p.run(1); };                      // 144 km/h past a trap
+
+  // a speed trap waits on the shoulder; passing it at 108 km/h does nothing, at 144 km/h it gives chase
+  await newRun();
+  const parked = await cops();
+  await p.eval(atTrap(30)); await p.run(64); const slow = await now(), slowCops = await cops();
+  await p.eval(atTrap(40)); await p.run(1); const caught = await now();
+  await p.run(64*3); const chaser = (await cops())[0];
+
+  // busted: stopped with a police car just behind; not after 2.5 s, but after 3
+  await goChase();
+  await p.eval(`(S => { S.v = 0; ${clearRoad} const c = __g.cops[0]; c.s = S.s - 7; c.d = S.d; c.lane = 1; c.v = 0; })(__g.S)`);
+  await p.run(160); const early = await now();
+  await p.run(48); const late = await now();
+
+  // hits: the player runs into the back of a slower police car (counts), then one rams the player (does not)
+  await goChase();
+  await p.eval(`(S => { S.v = 25; S.d = 0; S.psi = 0; ${clearRoad} const c = __g.cops[0]; c.s = S.s + 12; c.d = 0; c.lane = 1; c.v = 10; })(__g.S)`);
+  await p.run(64); const struck = await now();
+  await p.eval(`(S => { const c = __g.cops[0]; c.s = S.s - 10; c.d = S.d; c.lane = 1; c.v = S.v + 12; c.cool = 0; c.hit = false; })(__g.S)`);
+  await p.run(64); const rammed = await now(), rammedBy = (await cops())[0].hit;
+
+  // stars: two hits make 2 stars; time free makes 4 (a helicopter), then 5 (two, a wider light, interceptor coupes)
+  await goChase();
+  await p.eval('__g.S.copHits = 2'); await p.run(1); const two = await now();
+  await p.eval('__g.S.chaseT = 135'); await p.run(1); const four = await now(), fourHelis = await helis();
+  await p.eval('__g.S.chaseT = 200'); await p.run(1); const five = await now(), fiveHelis = await helis();
+  await p.eval(`(S => { S.s = 1700; S.v = 0; ${clearRoad} for (const c of __g.cops) c.s = S.s - 1000; for (const h of __g.helis) h.s = S.s; })(__g.S)`);   // the helicopters keep the player in sight, so the police send more
+  await p.run(64*7); const interceptors = await cops();
+
+  // the helicopter's light: finds the player in the open, not inside a tunnel (900-1500 m)
+  await p.eval('(S => { S.v = 0; for (const h of __g.helis) { h.s = S.s; h.v = 0; } })(__g.S)'); await p.run(1); const open = await now();
+  await p.eval('(S => { S.s = 1200; S.v = 0; for (const h of __g.helis) { h.s = S.s; h.v = 0; } })(__g.S)'); await p.run(1); const tunnel = await now();
+
+  // evading: at 1 star with the police car lost far behind, nobody else comes, and 5 s out of sight ends the chase
+  await goChase();
+  await p.eval(`(S => { S.s = 1700; S.v = 0; ${clearRoad} __g.cops[0].s = S.s - 1000; })(__g.S)`);
+  await p.run(288); const hiding = await now(), hidingCops = (await cops()).length;
+  await p.run(48); const escaped = await now();
+
+  // 20% damage in a chase: with the police right there, the escape bar fills in 1.5 s, the chase ends with its bonus, the run goes on
+  await goChase();
+  await p.eval(`(S => { S.health = 81; S.v = 25; S.d = 0; S.psi = 0; ${clearRoad} const c = __g.cops[0]; c.s = S.s + 12; c.d = 0; c.lane = 1; c.v = 5; })(__g.S)`);
+  await p.run(64); const smashed = await now();
+  await p.run(64*2); const smashedLater = await now();
+
+  // the police close in from 150 m behind a player held at 25 m/s, through traffic, without overlapping it
+  await goChase();
+  await p.eval(`(() => { const R = window.__chase = { closest: 1e9, pairs: 0 }; __g.cops[0].s = __g.S.s - 150;
+    __watchers = [() => { const S = __g.S, T = __g.traffic; S.v = 25; S.health = 100;
+      for (const c of __g.cops) R.closest = Math.min(R.closest, Math.abs(S.s - c.s));
+      for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j];
+        if (Math.abs(a.s - b.s) < (a.sp.len + b.sp.len) / 2 && Math.abs(a.d - b.d) < (a.sp.wid + b.sp.wid) / 2 * .9) R.pairs++; }
+    }]; })()`);
+  await p.run(64*CHASE_SECONDS);
+  const pursuit = await p.eval('(__watchers = [], __chase)');
+  await p.press('m'); await p.eval(`document.querySelector('[data-mode=endless]').click()`);
+  return [
+    { name: 'police: a speed trap waits on the shoulder, lets 108 km/h pass, and chases 144 km/h out into the lane',
+      ok: parked.length === 1 && parked[0].parked && parked[0].d > 5.4 && parked[0].v === 0 && slow.stars === 0 && slowCops[0].parked
+          && caught.stars === 1 && !chaser.parked && chaser.v > 5 && Math.abs(chaser.d - 3.6) < .5,
+      detail: `${parked.length} trap at d ${parked[0]?.d.toFixed(1)}, slow pass ${slow.stars} stars, fast pass ${caught.stars}, then chaser at ${chaser?.v.toFixed(1)} m/s, d ${chaser?.d.toFixed(1)}` },
+    { name: 'chase: stopped beside a police car for 3 s is busted, and not sooner',
+      ok: early.over === '' && early.bust > .7 && late.over === 'busted', detail: `after 2.5 s '${early.over}' (meter ${early.bust.toFixed(2)}), after 3.25 s '${late.over}'` },
+    { name: 'chase: running into a police car counts as a hit, being rammed by one does not',
+      ok: struck.hits === 1 && rammedBy && rammed.hits === 1, detail: `hits ${struck.hits} then ${rammed.hits}, rammed ${rammedBy}` },
+    { name: 'chase: stars rise with hits and time; 4 stars send a helicopter, 5 send two with a wider light and coupes',
+      ok: two.stars === 2 && four.stars === 4 && fourHelis.length === 1 && five.stars === 5 && fiveHelis.length === 2 && fiveHelis[0].sight > fourHelis[0].sight
+          && interceptors.length > 0 && interceptors.every(c => c.kind === 'coupe'),
+      detail: `stars ${two.stars}/${four.stars}/${five.stars}, helicopters ${fourHelis.length}/${fiveHelis.length}, light ${fourHelis[0]?.sight}/${fiveHelis[0]?.sight} m, new police ${interceptors.map(c => c.kind).join(',')}` },
+    { name: 'chase: the helicopter light finds the player in the open but not in a tunnel',
+      ok: open.spotted && !tunnel.spotted, detail: `open ${open.spotted}, tunnel ${tunnel.spotted}` },
+    { name: 'chase: out of sight of the police for 5 s at 1 star ends the chase with a 500 bonus, not sooner, and the run goes on',
+      ok: hiding.stars === 1 && hiding.evade > .85 && hidingCops === 0 && escaped.stars === 0 && escaped.note > 0 && escaped.over === '' && escaped.score - hiding.score >= 500,
+      detail: `after 4.5 s ${hiding.stars} star (meter ${hiding.evade.toFixed(2)}, ${hidingCops} police), after 5.25 s ${escaped.stars} stars, '${escaped.over}', score ${hiding.score} > ${escaped.score}` },
+    { name: 'chase: 20% damage fills the escape bar in 1.5 s with police in sight, then the chase ends with a 500 bonus and the run goes on',
+      ok: smashed.stars === 1 && smashed.evade > 0 && smashed.over === '' && smashedLater.stars === 0 && smashedLater.over === '' && smashedLater.score - smashed.score >= 500,
+      detail: `after 1 s ${smashed.stars} star, bar ${smashed.evade.toFixed(2)}; after 3 s ${smashedLater.stars} stars, '${smashedLater.over}', score ${smashed.score} > ${smashedLater.score}` },
+    { name: `chase: police close in from 150 m within ${CHASE_SECONDS} s and never overlap traffic`,
+      ok: pursuit.closest < 12 && pursuit.pairs === 0, detail: `closest ${pursuit.closest.toFixed(1)} m, ${pursuit.pairs} frames with an overlap` },
+  ];
+}
+const CHASE_SECONDS = 15;
+
 export async function runChecks(p) {
   const results = [];
-  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, settingsScreen]) results.push(...[await check(p)].flat());
+  for (const check of [offlineCache, flames, neutral, camera, brakeLights, reverse, toggles, night, weather, wetBraking, skidMarks, dents, noFlamesOnPlainCars, contacts, modes, race, chase, leaderboard, settingsScreen]) results.push(...[await check(p)].flat());
   results.push({ name: 'no errors in the console', ok: p.errors.length === 0, detail: p.errors.length ? p.errors.slice(0, 3).join(' | ') : 'clean' });
   return results;
 }

@@ -21,7 +21,7 @@ export function crash(dmg, wx, wy, wz){
   if (dmg>2) S.pullBias = Math.max(-1,Math.min(1,S.pullBias+(Math.random()-.5)*dmg*.1));
   if (dmg>3.5 && S.cracks.length<7) addCrack();
   for(let i=0;i<Math.min(24,6+dmg*2);i++) feedback.emit(1,wx,wy,wz,(Math.random()-.5)*10+W.fx*S.v*.4,Math.random()*5,(Math.random()-.5)*10+W.fz*S.v*.4,.5+Math.random()*.5,.35,0xffcc66);
-  if (S.health<=0){ S.over='wrecked'; feedback.crashSound(1); }
+  if (S.health<=0){ S.over = S.stars ? 'evaded' : 'wrecked'; feedback.crashSound(1); }   // wrecked in a police chase counts as getting away (sim/police.js pays it)
 }
 
 // half the bumper-to-bumper length at which the player and NPC car t touch
@@ -40,6 +40,14 @@ function dentBoth(t, ds, dd, sideSwipe, dmg){
   }
 }
 
+// Did the player do the hitting? Into the back of t, or sideways into it faster than t came sideways at the player.
+// In a police chase only these raise the wanted level: being rammed by a police car is not the player's doing.
+function playerStruck(t, ds, dd, sideSwipe){
+  if (!sideSwipe) return ds > 0;
+  const playerSide = -Math.sin(S.psi)*S.v, npcSide = -Math.tan(t.psi)*t.v;   // m/s towards +d (the right), as driving.js and traffic.js move them
+  return (playerSide-npcSide)*Math.sign(dd) > 0;
+}
+
 export function npcContact(t, live){
   const ds = t.s-S.s, dd = t.d-S.d, hl = contactLength(t), hw = (car.wid+t.sp.wid)/2*.9;
   if (!(live && Math.abs(ds)<hl && Math.abs(dd)<hw)) return;
@@ -51,6 +59,7 @@ export function npcContact(t, live){
     dentBoth(t, ds, dd, sideSwipe, dmg);
     crash(dmg, W.x+W.fx*(ds>0?car.len/2:-car.len/2), W.y+.6, W.z+W.fz*(ds>0?car.len/2:-car.len/2));
     t.cool=1; t.hit=true;
+    if (t.cop && playerStruck(t, ds, dd, sideSwipe)) S.copHits++;
     if (sideSwipe) S.psi += Math.sign(dd)*.12; else S.psi += (Math.random()-.5)*.25;
   }
   // ... but the NPC car is SOLID every frame, so you can never drive through it

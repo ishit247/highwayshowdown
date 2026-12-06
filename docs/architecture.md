@@ -80,20 +80,22 @@ src/
   cars/paint.js          body paint material; its shader draws scratches where the `scuff` attribute is above zero
   cars/engine-bay.js     bonnet underside and engine bays (front-engined cars, Hypercar)
   cars/rims.js           rim faces (canvas textures with cut-out gaps) and calipers for the Muscle GT, Coupe and Hypercar
-  world/road.js          road shape: curvature, hills, trackAt, placeOn (no Three.js objects)
+  world/road.js          road shape: curvature, hills, trackAt, placeOn, and where tunnels are (inTunnel; sim and render both need it) (no Three.js objects)
   world/track.js         road, grass and rail ribbons, trees and lamps
   world/scenery.js       mountains, clouds, bushes, rocks, buildings (instanced, recycled by index with hash()), bridges and tunnels at fixed spacing; visual only
   world/gates.js         the checkpoint and finish gantries (two, reused: the last gate passed and the next one)
-  sim/step.js            one simulation step: drive -> gearbox -> traffic -> mode -> score -> damage smoke
-  sim/modes.js           MODES (endless, time trial, checkpoint race): gates, race clock, and how a run ends (S.over)
+  sim/step.js            one simulation step: drive -> gearbox -> traffic -> police -> mode -> score -> damage smoke
+  sim/police.js          Endless only: speed traps on the shoulder, the wanted level (stars), police cars and helicopters per star, busted and evading
+  sim/modes.js           MODES (endless, time trial, checkpoint race, race): gates, race clock, the player's place, and how a run ends (S.over)
   sim/driving.js         pedals and steering from keys, speed, rail clamp, indicator self-cancel
   sim/gearbox.js         auto/manual/neutral, manual shifts (Q/E), pop queue, rpm, speedo needle
   sim/collisions.js      crash damage, player-NPC contacts, damage smoke
-  sim/traffic.js         NPC spawn, AI and despawn
+  sim/traffic.js         NPC spawn, AI and despawn; race rivals are NPC records too (in `traffic` and `rivals`), differing only in pace and in passing the player; so are police cars (`cops`), which aim for and ram the player, and wait unmoving while parked as a trap
   sim/feedback.js        hooks through which sim/ asks for sounds, sparks and traffic meshes
   render/scene.js        renderer, scene, camera, lights, sky, disposeObj
   render/frame.js        per-frame scene update: car meshes, indicators, camera modes, render
   render/headlights.js   beams
+  render/helicopter.js   police helicopters (a pool of two) with their searchlight cone and the pool of light on the road; visual only
   render/rain.js         falling rain streaks in a box around the camera
   render/effects.js      particles, flames
   render/skids.js        skid marks (one ring-buffer mesh) and tyre smoke, both driven by S.skid
@@ -105,6 +107,7 @@ src/
   audio/engine-sound.js  the audio context and the continuous sounds;  audio/effects.js  one-shot sounds
   input/keys.js          keydown/keyup/mouse -> keys and toggles in S
   settings.js            remembered choices (car, game mode, gearbox mode, camera, volume, quality) in browser storage, key highway-dash:v1:settings
+  scores.js              the local leaderboard: best result per mode and car in browser storage, key highway-dash:v1:scores; recordRun is called when a run ends or is left
 tests/                   scripted headless checks (see section 8)
 ```
 Differences from the plan that preceded the split, and why:
@@ -159,7 +162,7 @@ The target is a steady 60 fps at 1280 × 720 on a mid-range laptop and never bel
 
 - **No third-party code at runtime.** Scripts, fonts and images are local. A CDN may be used once to fetch a file, which is then kept under `lib/`.
 - **Service worker:** caches only its own origin, must never block the game if registration fails, and its cache name is bumped when cached files change so players do not keep a stale game.
-- **Browser storage** (settings today in `src/settings.js`, scores later): wrapped in try/catch, parsed once with a safe default, stored under one versioned key prefix. Never build HTML from text a player typed.
+- **Browser storage** (settings in `src/settings.js`, best results in `src/scores.js`): wrapped in try/catch, parsed once with a safe default, stored under one versioned key prefix. Never build HTML from text a player typed.
 - **Accessibility and comfort:** keyboard remapping is on the roadmap; a screen-shake / flash reduction option is proposed but not yet listed there. Keep colour from being the only signal (indicators also click, gear state is shown as text).
 - **Compatibility:** target current Edge, Chrome and Firefox with WebGL. Detect missing WebGL and show a plain message.
 - **Asset licensing:** anything imported (models, sounds, fonts) has its licence recorded next to it.
@@ -183,6 +186,8 @@ Match the check to the risk (see CLAUDE.md "How much verification").
 - In neutral, throttle gives no acceleration and engine rpm still rises.
 - `V` cycles cockpit, chase and free camera; `T`, `X`, `Z`, `C`, `L`, `B` toggle what the menu says they do.
 - The time trial's clock starts on pulling away and stops at the finish; the checkpoint race ends at gate 8 or when the time runs out; endless has neither.
+- In a race the three rivals wait on the grid until the player pulls away, overtake traffic without overlapping any car, and the player's place counts the rivals over the line or ahead.
+- Only a better result replaces a car's best; timed runs count only when finished, endless runs whenever they stop; junk in storage gives an empty leaderboard.
 - The service worker installs and the cache holds every file in `sw.js`.
 
 **Built:** `node tests/run.mjs` runs them all (about 3 minutes, software rendering) and prints one line per check. `tests/harness.mjs` starts `serve.js` on port 8124 and headless Edge with a throw-away profile. Before any game code runs, it seeds `Math.random` and replaces `requestAnimationFrame` with hand-stepped 1/64 s frames, so every run is identical. The checks read the game through its own modules (`import('/src/state.js')`, see `installProbe`), and the contact check uses a small autopilot that steers at traffic. Scripts cannot judge feel (sound level, handling); those still need the player.

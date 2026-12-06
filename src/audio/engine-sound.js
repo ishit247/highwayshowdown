@@ -2,6 +2,8 @@
 // rail scrape, A/C fan and horn. Everything is synthesised with Web Audio (no audio files).
 import { keys } from '../state.js';
 import { settings } from '../settings.js';
+import { cops } from '../sim/traffic.js';
+import { helis } from '../sim/police.js';
 
 const SND = {   // t: waveforms, g: osc gains, m: frequency multipliers, cb/ck/ct: filter base/rpm/throttle, lf+rough: engine shudder
   hatch :{t:['sawtooth','triangle','sine'],     g:[.30,.25,.35], m:[2,1,3],   cb:500,ck:.40,ct:900,  vol:.85, drive:5,  q:1.0, lf:20, rough:.05},   // light buzzy 4-cyl
@@ -11,6 +13,9 @@ const SND = {   // t: waveforms, g: osc gains, m: frequency multipliers, cb/ck/c
   super :{t:['sawtooth','sawtooth','square'],   g:[.42,.30,.10], m:[1,.5,2],  cb:380,ck:.22,ct:1100, vol:.9,  drive:16, q:.9, lf:34, rough:.08, pop:{boom:[280,90], crack:[3500,6000], tail:3, body:1600}},   // high-revving flat-plane V8: a raspy wail, not a pure tone (a square at 6x the pitch, a wide-open filter and no roughness made a beep)
 };
 const MASTER_GAIN = .32;   // the mix level that sounds right at the volume setting 1
+const SIREN_HZ = 900, SIREN_SWING_HZ = 330, SIREN_WAIL_HZ = .28;   // pitch swings 570-1230 Hz, up and down about every 3.5 s
+const SIREN_GAIN = .05, SIREN_RANGE_M = 200;                       // loudest beside the car, silent 200 m away
+const ROTOR_CHOP_HZ = 11, ROTOR_GAIN = .16, ROTOR_RANGE_M = 250;
 export const AU = {
   ctx:null,
   setVolume(v){ if (this.master) this.master.gain.value = MASTER_GAIN*v; },   // before init() the setting is read when the context is made
@@ -42,6 +47,14 @@ export const AU = {
     const h1=ctx.createOscillator(), h2=ctx.createOscillator(); h1.type=h2.type='square'; h1.frequency.value=415; h2.frequency.value=523;
     this.horn=ctx.createGain(); this.horn.gain.value=0; const hl=ctx.createBiquadFilter(); hl.type='lowpass'; hl.frequency.value=1200;
     h1.connect(hl); h2.connect(hl); hl.connect(this.horn); this.horn.connect(master); h1.start(); h2.start();
+    // police chase: a siren wailing up and down, and the chop of helicopter rotors (low noise pulsed by a fast LFO)
+    const sir=ctx.createOscillator(); sir.type='sawtooth'; sir.frequency.value=SIREN_HZ;
+    const sw=ctx.createOscillator(); sw.frequency.value=SIREN_WAIL_HZ; const swd=ctx.createGain(); swd.gain.value=SIREN_SWING_HZ; sw.connect(swd); swd.connect(sir.frequency);
+    const sf=ctx.createBiquadFilter(); sf.type='bandpass'; sf.frequency.value=1100; sf.Q.value=.8;
+    this.siren=ctx.createGain(); this.siren.gain.value=0; sir.connect(sf); sf.connect(this.siren); this.siren.connect(master); sir.start(); sw.start();
+    const rs=ctx.createBufferSource(); rs.buffer=nb; rs.loop=true; const rf=ctx.createBiquadFilter(); rf.type='lowpass'; rf.frequency.value=170; rf.Q.value=1.4;
+    const chop=ctx.createGain(); chop.gain.value=.5; const cl=ctx.createOscillator(); cl.type='square'; cl.frequency.value=ROTOR_CHOP_HZ; const cd=ctx.createGain(); cd.gain.value=.5; cl.connect(cd); cd.connect(chop.gain);
+    this.rotor=ctx.createGain(); this.rotor.gain.value=0; rs.connect(rf); rf.connect(chop); chop.connect(this.rotor); this.rotor.connect(master); rs.start(); cl.start();
   },
   setDrive(k){ const cv=new Float32Array(256); for(let i=0;i<256;i++){ const x=i/128-1; cv[i]=(Math.PI+k)*x/(Math.PI+k*Math.abs(x)); } this.sh.curve=cv; },
   setCar(c){                       // every car gets its own engine voice
@@ -67,5 +80,10 @@ export const AU = {
     this.scrape.g.gain.setTargetAtTime(S.scrapeT>0 ? .12 : 0,t,.03);
     this.ac.g.gain.setTargetAtTime(S.ac ? .05 : 0,t,.2);
     this.horn.gain.setTargetAtTime(keys['h'] ? .07 : 0,t,.015);
+    let cop = Infinity, heli = Infinity;                                                 // metres to the nearest police car and helicopter
+    for (const c of cops) if (!c.parked) cop = Math.min(cop, Math.abs(c.s-S.s));     // a speed trap waits in silence
+    for (const h of helis) heli = Math.min(heli, Math.abs(h.s-S.s));
+    this.siren.gain.setTargetAtTime(S.started ? SIREN_GAIN*Math.max(0, 1-cop/SIREN_RANGE_M) : 0,t,.2);
+    this.rotor.gain.setTargetAtTime(S.started ? ROTOR_GAIN*Math.max(0, 1-heli/ROTOR_RANGE_M) : 0,t,.2);
   },
 };

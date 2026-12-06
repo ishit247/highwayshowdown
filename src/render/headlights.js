@@ -39,6 +39,29 @@ const HL = (function(){
   const spots = [0,1].map(()=>{ const l = new THREE.SpotLight(0xfff0cc, 0, 60, .6, .6, 1); scene.add(l, l.target); return l; });
   return {cones, poolG, pool, poolMat, glint, glintMat, glows, spots};
 })();
+// Traffic headlights: no real lights (one spot light per car would cost too much), just a glow on each lamp and a
+// soft pool on the road ahead, both children of the car's mesh and faded in with the dark. Shared by every car.
+const NPC_GLOW_M = .9, NPC_POOL = {ahead:10, wid:6, len:18}, NPC_GLOW_A = .85, NPC_POOL_A = .28;
+const npcGlowMat = new THREE.SpriteMaterial({map:radTex('rgba(255,246,210,1)','rgba(255,246,210,0)'), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false});
+const npcPoolMat = new THREE.MeshBasicMaterial({map:radTex('rgba(255,240,190,1)','rgba(255,240,190,0)'), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false});
+const npcPoolGeo = new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+export function addNpcLamps(mesh, sp){
+  const lamps = [-1, 1].map(sx => {
+    const gl = new THREE.Sprite(npcGlowMat);
+    gl.position.set(sx*(sp.wid/2-.34), sp.bodyH*.56+.22, sp.len/2+.15); gl.scale.setScalar(NPC_GLOW_M); return gl;
+  });
+  const pool = new THREE.Mesh(npcPoolGeo, npcPoolMat);
+  pool.position.set(0, .06, sp.len/2+NPC_POOL.ahead); pool.scale.set(NPC_POOL.wid, 1, NPC_POOL.len);
+  lamps.push(pool); mesh.add(...lamps); mesh.userData.npcLamps = lamps;
+}
+// the shared parts must outlive the car: taken off before its mesh is disposed
+export function dropNpcLamps(mesh){ mesh.remove(...mesh.userData.npcLamps); }
+export function updateNpcLamps(){
+  const k = Math.max(0, (S.dark-.35)/.65);                              // on from dusk: none in daylight
+  npcGlowMat.visible = npcPoolMat.visible = k > 0;
+  npcGlowMat.opacity = NPC_GLOW_A*k; npcPoolMat.opacity = NPC_POOL_A*k;
+}
+
 const _hv = new THREE.Vector3();
 export function updateHeadlights(Hc, sl){
   const mode = S.started ? S.lights : 0, on = mode>0, focus = mode===2;

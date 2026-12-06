@@ -1,7 +1,9 @@
 // The 2D overlay canvas: cockpit or corner gauge, score or race clock, damage bar, gearbox and lights status,
 // indicator arrows, hints and the screen at the end of a run.
 import { S, car } from '../state.js';
-import { MODES, gateS, legTime, timeLeft } from '../sim/modes.js';
+import { MODES, gateS, legTime, timeLeft, place } from '../sim/modes.js';
+import { evadeLeft, trapAhead, TRAP_LIMIT_KMH } from '../sim/police.js';
+import { bestOf, clock, resultLabel } from '../scores.js';
 import { drawCockpit } from './dashboard.js';
 import { drawGauge } from './gauges.js';
 import { FONT, setCabinLight } from './draw.js';
@@ -16,36 +18,72 @@ addEventListener('resize', resize); resize();
 const hud = hudc.getContext('2d');
 
 const km = m => (m/1000).toFixed(2)+' km';
-function clock(t){
-  const cs = Math.floor(t*100), sec = Math.floor(cs/100);
-  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0');
-}
 
 const LOW_TIME = 5;                                          // seconds left at which the clock turns red
 // top left: what this mode is about, large, and the details under it
 function drawProgress(){
   const m = MODES[S.mode];
   let head, detail, low = false;
-  if (!m.gates){ head = 'Score '+S.score; detail = km(S.dist)+' · overtakes '+S.overtakes; }
+  if (!m.gates){ head = 'Score '+S.score; detail = km(S.dist)+' · overtakes '+S.overtakes+(S.copHits ? ' · police hit '+S.copHits : ''); }
   else {
     const next = Math.min(S.gate+1, m.gates), ahead = km(Math.max(0, gateS(next)-S.s));
-    if (m.limited){ const left = timeLeft(); low = left<LOW_TIME; head = 'Time left '+clock(left); detail = `checkpoint ${next} of ${m.gates} in ${ahead}`; }
+    if (m.rivals){ head = `Position ${place()} of ${m.rivals+1}`; detail = clock(S.raceT)+' · finish in '+ahead; }
+    else if (m.limited){ const left = timeLeft(); low = left<LOW_TIME; head = 'Time left '+clock(left); detail = `checkpoint ${next} of ${m.gates} in ${ahead}`; }
     else { head = 'Time '+clock(S.raceT); detail = 'finish in '+ahead; }
   }
   hud.textBaseline='top'; hud.textAlign='left'; hud.fillStyle = low ? '#ff5a46' : '#fff'; hud.shadowColor='rgba(0,0,0,.7)'; hud.shadowBlur=4;
   hud.font=`bold 22px ${FONT}`; hud.fillText(head, 18, 14);
   hud.font=`14px ${FONT}`; hud.fillStyle='#dfe8f5'; hud.fillText(detail+' · '+car.name, 18, 42);
+  if (m.police) drawPolice();
   if (S.gateNote>0){                                         // under the clock it adds to, clear of the gantry overhead
     hud.globalAlpha = Math.min(1,S.gateNote); hud.fillStyle='#7dffb0'; hud.font=`bold 22px ${FONT}`;
     hud.fillText(`Checkpoint ${S.gate}  +${legTime().toFixed(1)} s`, 18, 66); hud.globalAlpha = 1;
   }
 }
 
-const ENDINGS = {wrecked:['WRECKED','#ff4a36'], finished:['FINISHED','#43d17a'], timeup:['OUT OF TIME','#ffb300']};
+// police, under the score: a speed trap ahead, or in a chase the wanted stars; in the middle, the busted or evading meter
+// and the escape once made
+const TRAP_AMBER = '#ffb300';
+function drawPolice(){
+  if (S.stars) drawWanted();
+  else { const ahead = trapAhead(); if (ahead){ hud.fillStyle = TRAP_AMBER; hud.font=`bold 15px ${FONT}`; hud.fillText(`POLICE AHEAD ${Math.round(ahead)} m · limit ${TRAP_LIMIT_KMH} km/h`, 18, 66); } }
+  if (S.escapeNote>0 && !S.over){
+    hud.globalAlpha = Math.min(1, S.escapeNote); hud.textAlign='center'; hud.fillStyle='#43d17a'; hud.font=`bold 30px ${FONT}`;
+    hud.fillText(`EVADED  +${S.escapePay}`, innerWidth/2, innerHeight*.2-30); hud.textAlign='left'; hud.globalAlpha = 1;
+  }
+}
+const STAR_GOLD = '#ffd24a', STAR_EMPTY = 'rgba(255,255,255,.22)', STAR_R = 11;
+function star(cx, cy, r){
+  hud.beginPath();
+  for (let i=0;i<10;i++){ const a = -Math.PI/2 + i*Math.PI/5, q = i%2 ? r*.45 : r; hud.lineTo(cx+Math.cos(a)*q, cy+Math.sin(a)*q); }
+  hud.closePath(); hud.fill();
+}
+function drawWanted(){
+  for (let i=0;i<5;i++){ hud.fillStyle = i<S.stars ? STAR_GOLD : STAR_EMPTY; star(18+STAR_R+i*(STAR_R*2+4), 64+STAR_R, STAR_R); }
+  if (S.spotted){ hud.fillStyle='#9fd4ff'; hud.font=`bold 13px ${FONT}`; hud.fillText('HELICOPTER HAS YOU', 18, 92); }
+  if (S.bust>0 && !S.over){
+    const Wd = innerWidth, bw = 220, bx = Wd/2-bw/2, by = innerHeight*.2;
+    hud.textAlign='center'; hud.fillStyle='#fff'; hud.font=`bold 18px ${FONT}`; hud.fillText('POLICE! GET MOVING', Wd/2, by-26);
+    hud.fillStyle='rgba(0,0,0,.55)'; hud.fillRect(bx, by, bw, 10);
+    hud.fillStyle='#4f8dff'; hud.fillRect(bx, by, bw*S.bust, 10); hud.textAlign='left';
+  } else if (S.evade>0 && !S.over){                                           // out of sight: the escape fills up
+    const Wd = innerWidth, bw = 220, bx = Wd/2-bw/2, by = innerHeight*.2;
+    hud.textAlign='center'; hud.fillStyle='#7dffb0'; hud.font=`bold 18px ${FONT}`; hud.fillText(`EVADING · ${evadeLeft().toFixed(1)} s`, Wd/2, by-26);
+    hud.fillStyle='rgba(0,0,0,.55)'; hud.fillRect(bx, by, bw, 10);
+    hud.fillStyle='#43d17a'; hud.fillRect(bx, by, bw*S.evade, 10); hud.textAlign='left';
+  }
+}
+
+const ENDINGS = {wrecked:['WRECKED','#ff4a36'], finished:['FINISHED','#43d17a'], timeup:['OUT OF TIME','#ffb300'], busted:['BUSTED','#4f8dff'], evaded:['EVADED','#43d17a']};
+const PLACES = ['', '1st', '2nd', '3rd', '4th'];
+function ending(){
+  if (S.over==='finished' && MODES[S.mode].rivals) return S.place===1 ? ['YOU WIN','#43d17a'] : [PLACES[S.place].toUpperCase()+' PLACE','#ffb300'];
+  return ENDINGS[S.over];
+}
 function resultText(){
   const m = MODES[S.mode];
-  if (!m.gates) return 'Score '+S.score+'  ·  '+km(S.dist);
-  if (S.over==='finished') return `${clock(S.raceT)}  ·  average ${Math.round(m.gates*m.spacing/S.raceT*3.6)} km/h`;
+  if (!m.gates) return 'Score '+S.score+'  ·  '+km(S.dist)+(S.over==='busted' || S.over==='evaded' ? '  ·  '+S.stars+(S.stars===1 ? ' star' : ' stars') : '');
+  if (S.over==='finished') return (m.rivals ? `${PLACES[S.place]} of ${m.rivals+1}  ·  ` : '')+`${clock(S.raceT)}  ·  average ${Math.round(m.gates*m.spacing/S.raceT*3.6)} km/h`;
   return m.limited ? `${S.gate} of ${m.gates} checkpoints` : km(gateS(m.gates)-S.s)+' short of the finish';
 }
 
@@ -83,10 +121,20 @@ export function drawHUD(){
     hud.fillText('W gas · S brake/reverse · A/D steer · Space handbrake · V camera · Z/C indicators · L lights · T gearbox (manual: Q/E) · X neutral · N A/C', Wd/2, Hd*.12); hud.globalAlpha=1; hud.shadowBlur=0;
   }
   if (S.over){
-    const [title, color] = ENDINGS[S.over];
+    const [title, color] = ending();
     hud.fillStyle='rgba(0,0,0,.6)'; hud.fillRect(0,0,Wd,Hd); hud.textAlign='center'; hud.textBaseline='middle'; hud.fillStyle=color;
     hud.font=`bold 64px ${FONT}`; hud.fillText(title, Wd/2, Hd*.38);
+    if (S.over==='evaded'){                                                 // wrecked in a chase: the getaway fills in above the title
+      const bw = 260, bx = Wd/2-bw/2, by = Hd*.38-54, left = evadeLeft();
+      hud.font=`bold 16px ${FONT}`; hud.fillText(left > 0 ? `Getting away · ${left.toFixed(1)} s` : `Got away  +${S.escapePay}`, Wd/2, by-14);
+      hud.fillStyle='rgba(255,255,255,.18)'; hud.fillRect(bx, by, bw, 8); hud.fillStyle=color; hud.fillRect(bx, by, bw*S.evade, 8);
+    }
     hud.fillStyle='#fff'; hud.font=`24px ${FONT}`; hud.fillText(resultText(), Wd/2, Hd*.38+60);
-    hud.font=`18px ${FONT}`; hud.fillStyle='#cfd8e6'; hud.fillText('R — restart     M — change car or mode', Wd/2, Hd*.38+100);
+    const best = bestOf(S.mode, car);
+    if (best!==undefined){
+      hud.font=`bold 18px ${FONT}`; hud.fillStyle = S.newBest ? '#ffd24a' : '#9fb0c8';
+      hud.fillText(S.newBest ? `New best for the ${car.name}!` : `Best for the ${car.name}: ${resultLabel(S.mode, best)}`, Wd/2, Hd*.38+94);
+    }
+    hud.font=`18px ${FONT}`; hud.fillStyle='#cfd8e6'; hud.fillText('R — restart     M — change car or mode', Wd/2, Hd*.38+132);
   }
 }

@@ -1,6 +1,7 @@
-// The start menu: one card per car, the game mode, and which of each is selected.
+// The start menu: one card per car, the game mode with its leaderboard, and which of each is selected.
 import { CARS } from '../cars/specs.js';
 import { MODES } from '../sim/modes.js';
+import { bestOf, ranking, resultLabel } from '../scores.js';
 
 const menu = document.getElementById('menu'), cardsEl = document.getElementById('cards');
 import { settings, saveSettings } from '../settings.js';
@@ -23,14 +24,18 @@ function buildMenu(){
 }
 buildMenu();
 
-// Game mode: one button per mode, with the goal of the chosen one underneath.
-const modesEl = document.getElementById('modes'), goalEl = document.getElementById('goal'), modeNames = Object.keys(MODES);
+// Game mode: one button per mode, with the goal of the chosen one and the best result of each car in it underneath.
+const modesEl = document.getElementById('modes'), goalEl = document.getElementById('goal'), bestEl = document.getElementById('best'), modeNames = Object.keys(MODES);
 const modeEls = modeNames.map(name=>{
   const b = document.createElement('button'); b.type='button'; b.className='opt'; b.dataset.mode=name; b.textContent=MODES[name].name;
   b.onclick = ()=>{ selectMode(name); b.blur(); };
   modesEl.appendChild(b); return b;
 });
-function showMode(){ modeEls.forEach(b=>b.classList.toggle('on', b.dataset.mode===settings.mode)); goalEl.textContent = MODES[settings.mode].goal; }
+function showBest(){
+  const mode = settings.mode, rows = ranking(mode).map((c,i)=>`<li><b>${i+1}</b> ${c.name} <span>${resultLabel(mode, bestOf(mode, c))}</span></li>`);
+  bestEl.innerHTML = rows.join('') || '<li>No results in this mode yet</li>';
+}
+function showMode(){ modeEls.forEach(b=>b.classList.toggle('on', b.dataset.mode===settings.mode)); goalEl.textContent = MODES[settings.mode].goal; showBest(); }
 function selectMode(name){ settings.mode = name; showMode(); saveSettings(); }
 export function stepMode(by){ selectMode(modeNames[(modeNames.indexOf(settings.mode)+by+modeNames.length)%modeNames.length]); }   // wraps round at both ends
 showMode();
@@ -46,5 +51,5 @@ showVolume(); showQuality();
 
 export function select(i){ sel = (i+CARS.length)%CARS.length; settings.car = sel; saveSettings(); buildMenu(); }   // wraps round at both ends
 export const menuOpen = () => menu.style.display!=='none';
-export function showMenu(){ menu.style.display='flex'; }
+export function showMenu(){ showBest(); menu.style.display='flex'; }
 export function hideMenu(){ menu.style.display='none'; }

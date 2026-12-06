@@ -4,19 +4,20 @@ import * as THREE from '../three.js';
 import { renderer, scene, camera, disposeObj, applyAtmosphere } from './scene.js';
 import { updateRain } from './rain.js';
 import { updateTrack, placeScenery, setGroundShade } from '../world/track.js';
-import { placeWorld, setSceneryShade, inTunnel } from '../world/scenery.js';
+import { placeWorld, setSceneryShade } from '../world/scenery.js';
 import { placeGates } from '../world/gates.js';
 import { buildCar } from '../cars/build-car.js';
 import { glowK } from '../cars/paint.js';
 import { updateParts, updateFlames } from './effects.js';
 import { updateSkids } from './skids.js';
 import { dent, scrape, partsOf } from './dents.js';
-import { updateHeadlights } from './headlights.js';
-import { placeOn, slopeAt } from '../world/road.js';
+import { updateHeadlights, addNpcLamps, dropNpcLamps, updateNpcLamps } from './headlights.js';
+import { placeOn, slopeAt, inTunnel } from '../world/road.js';
 import { S, W, car, free, look } from '../state.js';
 import { traffic } from '../sim/traffic.js';
 import { cancelIndicatorsAfterTurn } from '../sim/driving.js';
 import { clickSound } from '../audio/effects.js';
+import { updateHelis } from './helicopter.js';           // last: its meshes are created after all the older scene objects
 
 export const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
@@ -25,8 +26,8 @@ export let playerMesh = null;
 export function rebuildPlayer(){ if (playerMesh) disposeObj(playerMesh); playerMesh = buildCar(car, car.color, {stripes:car.stripes, flames:true}); partsOf(playerMesh); scene.add(playerMesh); }
 
 const trafficMeshes = new Map();                       // traffic record -> its car mesh
-export function addTrafficMesh(t){ const m = buildCar(t.sp, t.color); scene.add(m); trafficMeshes.set(t, m); }
-export function removeTrafficMesh(t){ disposeObj(trafficMeshes.get(t)); trafficMeshes.delete(t); }
+export function addTrafficMesh(t){ const m = buildCar(t.sp, t.color, {police:t.cop}); addNpcLamps(m, t.sp); scene.add(m); trafficMeshes.set(t, m); }
+export function removeTrafficMesh(t){ const m = trafficMeshes.get(t); dropNpcLamps(m); disposeObj(m); trafficMeshes.delete(t); }
 export function dentCar(t, x, z, ux, uz, dmg){ dent(t ? trafficMeshes.get(t) : playerMesh, x, z, ux, uz, dmg); }
 export function scrapePlayer(side, lean, amount){ scrape(playerMesh, side, lean, amount); }
 const GRIME = new THREE.Color(0x151515);               // a damaged car's paint also dulls a little
@@ -38,6 +39,12 @@ const SIG_ON = 0xffb020, SIG_OFF = 0x3a2200;
 function setSig(mesh, l, r, ph){ const u = mesh.userData.ind; if (!u) return; u.L.color.setHex(l&&ph ? SIG_ON : SIG_OFF); u.R.color.setHex(r&&ph ? SIG_ON : SIG_OFF); }
 const TAIL_DIM = 0x8a1010, TAIL_BRAKE = 0xff2a2a;
 function setBrake(mesh, on){ mesh.userData.tail.color.setHex(on ? TAIL_BRAKE : TAIL_DIM); }
+// police light bars: red and blue take turns, each with a double flash, faster than the indicators
+const BAR_FLASH_HZ = 8, BAR_RED = 0xff1a1a, BAR_BLUE = 0x2a5cff, BAR_RED_OFF = 0x3a0606, BAR_BLUE_OFF = 0x06103a;
+function setBar(mesh, on){                                    // off while it waits as a speed trap
+  const k = Math.floor(_sigT*BAR_FLASH_HZ)%8, red = on && (k===0 || k===2), blue = on && (k===4 || k===6);   // flash, gap, flash, gap on each side in turn
+  mesh.userData.bar.red.color.setHex(red ? BAR_RED : BAR_RED_OFF); mesh.userData.bar.blue.color.setHex(blue ? BAR_BLUE : BAR_BLUE_OFF);
+}
 export function updateSignals(dt){
   _sigT += dt; const ph = (Math.floor(_sigT*2.6)%2)===0 ? 1 : 0;
   if ((S.sigL || S.sigR) && S.started && ph!==sigPh) clickSound(ph);
@@ -46,7 +53,7 @@ export function updateSignals(dt){
   setSig(playerMesh, S.sigL, S.sigR, ph);
   setBrake(playerMesh, S.brake || S.hand);
   playerMesh.userData.reverseLamp.color.setHex(S.rev ? 0xfff6cc : 0x4a4a46);
-  for (const t of traffic){ t.sigT -= dt; const m = trafficMeshes.get(t); setSig(m, t.sig<0 && t.sigT>0, t.sig>0 && t.sigT>0, ph); setBrake(m, t.braking); }
+  for (const t of traffic){ t.sigT -= dt; const m = trafficMeshes.get(t); setSig(m, t.sig<0 && t.sigT>0, t.sig>0 && t.sigT>0, ph); setBrake(m, t.braking); if (t.cop) setBar(m, !t.parked); }
 }
 function spinWheels(mesh, v, steer, dt){
   const u = mesh.userData, step = Math.max(-.9, Math.min(.9, v*dt/u.wr));   // capped so fast wheels do not strobe; negative v spins backwards
@@ -83,11 +90,11 @@ export function render3D(dt){
   updateFlames(playerMesh.userData.flames);
 
   for (const t of traffic){ const m = trafficMeshes.get(t); placeOn(m, t.s, t.d, t.psi||0); spinWheels(m, t.v, 0, dt); }
-  updateTrack(); placeScenery(); placeWorld(); placeGates(); updateSkids(dt, playerMesh.userData.wheels); updateParts(dt);
+  updateTrack(); placeScenery(); placeWorld(); placeGates(); updateHelis(dt); updateSkids(dt, playerMesh.userData.wheels); updateParts(dt);
 
   const sl = slopeAt(S.s);
   const sh = S.shake*.12;
-  updateHeadlights(Hc, sl);
+  updateHeadlights(Hc, sl); updateNpcLamps();
   if (S.cam==='fp'){
     camera.fov = 72; camera.updateProjectionMatrix();
     camPos.set(W.x+W.fx*.25 + (Math.random()-.5)*sh, W.y+1.2+(Math.random()-.5)*sh, W.z+W.fz*.25);
